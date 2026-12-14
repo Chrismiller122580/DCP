@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { apiFetch } from '@/lib/api';
-import { getDevApiKey, getStoredApiKey, saveSession } from '@/lib/auth';
+import { getStoredApiKey, saveSession } from '@/lib/auth';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -34,10 +34,6 @@ export default function LoginPage() {
     } finally {
       setLoading(false);
     }
-  }
-
-  function useDevKey() {
-    setApiKey(getDevApiKey());
   }
 
   return (
@@ -92,9 +88,6 @@ export default function LoginPage() {
                   Complete onboarding
                 </Link>
               </p>
-              <button type="button" onClick={useDevKey} className="text-xs text-dcp-cyan hover:underline">
-                Use dev key for local testing
-              </button>
               <p>
                 <Link href="/admin/login" className="text-dcp-teal hover:underline text-xs">
                   Admin login
