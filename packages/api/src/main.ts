@@ -16,6 +16,8 @@ async function bootstrap() {
     origin: [
       /^https:\/\/.*\.vercel\.app$/,
       /^https:\/\/.*\.app\.github\.dev$/,
+      'https://directconnectpay.com',
+      'https://www.directconnectpay.com',
       'http://localhost:3000',
       'http://localhost:8081',
     ],
