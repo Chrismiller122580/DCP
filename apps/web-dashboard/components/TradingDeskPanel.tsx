@@ -9,7 +9,7 @@ export function TradingDeskPanel() {
 
   useEffect(() => {
     fetch('/api/v1/trading/status')
-      .then(r => r.json())
+      .then(r => r.ok ? r.json() : null)
       .then(setStatus)
       .catch(() => {});
   }, []);
@@ -35,21 +35,25 @@ export function TradingDeskPanel() {
   };
 
   return (
-    <div className="p-6 border rounded-lg">
-      <h2 className="text-xl font-semibold mb-4">XRP Trading Desk</h2>
-      <p>Trading wallet: rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71</p>
-      <p>Admin access: Cortlandblackstone@gmail.com</p>
+    <div className="card p-6 mb-8">
+      <h2 className="font-semibold text-dcp-cyan mb-4">XRP Trading Desk</h2>
+      <p className="text-sm text-zinc-400 mb-2">Trading wallet: rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71</p>
+      <p className="text-sm text-zinc-400 mb-4">Goal: 100 XRP</p>
 
-      <div className="flex gap-3 mt-4">
-        <button onClick={toggleAuto} className="px-4 py-2 bg-blue-600 text-white rounded">
+      <div className="flex flex-wrap gap-3">
+        <button onClick={toggleAuto} className="btn btn-primary">
           Auto Trade: {autoTrade ? 'ON' : 'OFF'}
         </button>
-        <button onClick={toggleRisk} className="px-4 py-2 bg-gray-700 text-white rounded">
+        <button onClick={toggleRisk} className="btn btn-secondary">
           Risk: {risk.toUpperCase()}
         </button>
-        <button className="px-4 py-2 bg-green-600 text-white rounded">Buy</button>
-        <button className="px-4 py-2 bg-red-600 text-white rounded">Sell</button>
+        <button className="btn btn-primary bg-green-600">Buy</button>
+        <button className="btn btn-primary bg-red-600">Sell</button>
       </div>
+
+      {status && (
+        <pre className="mt-4 text-xs text-zinc-400">{JSON.stringify(status, null, 2)}</pre>
+      )}
     </div>
   );
 }
