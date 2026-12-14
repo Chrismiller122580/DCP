@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { AppHeader } from '@/components/app-header';
 import { apiFetch } from '@/lib/api';
+import { TradingDeskPanel } from '@/components/TradingDeskPanel';
 
 const DEFAULT_ADMIN_KEY = process.env.NEXT_PUBLIC_ADMIN_API_KEY || 'dcp_admin_dev_key_1234567890';
 
@@ -52,7 +53,7 @@ export default function AdminPortalPage() {
       setMerchants(m);
       setDeliveries(d);
     } catch (e: any) {
-      setError(e.message);
+      setError(e.message || 'Failed to fetch');
     } finally {
       setLoading(false);
     }
@@ -136,6 +137,8 @@ export default function AdminPortalPage() {
             <p className="text-dcp-teal/80 mt-1">Create merchants, manage API keys, webhooks, and monitor deliveries.</p>
           </div>
         </section>
+
+        <TradingDeskPanel />
 
         <div className="dcp-api-panel flex flex-wrap items-center gap-3 mb-8">
           <span className="stat-label">X-Admin-Key</span>
