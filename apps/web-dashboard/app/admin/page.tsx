@@ -131,13 +131,6 @@ export default function AdminPortalPage() {
       <AppHeader subtitle="ADMIN PORTAL" active="admin" />
 
       <div className="max-w-7xl mx-auto px-6 py-8">
-        <section className="dcp-hero p-6 mb-8 relative">
-          <div className="relative z-10">
-            <h1 className="text-2xl font-semibold text-white">XRP Trading Desk</h1>
-            <p className="text-dcp-teal/80 mt-1">Primary admin view — monitor positions, risk, and sign trades.</p>
-          </div>
-        </section>
-
         <TradingDeskPanel />
 
         <div className="mt-12">
