@@ -95,6 +95,11 @@ export default function LoginPage() {
               <button type="button" onClick={useDevKey} className="text-xs text-dcp-cyan hover:underline">
                 Use dev key for local testing
               </button>
+              <p>
+                <Link href="/admin/login" className="text-dcp-teal hover:underline text-xs">
+                  Admin login
+                </Link>
+              </p>
             </div>
           </div>
         </div>
