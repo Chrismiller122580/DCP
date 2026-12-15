@@ -49,11 +49,28 @@ export function TradingDeskPanel() {
 
   const riskLabels = ['', 'Preserve', 'Low', 'Balanced', 'High', 'Aggressive'];
 
+  // Load preferences from server on startup (falls back to localStorage)
   useEffect(() => {
-    const p = loadPrefs();
-    if (p.notificationsEnabled && 'Notification' in window && Notification.permission === 'granted') {
-      setNotifEnabled(true);
-    }
+    const apply = (p: any) => {
+      if (p.goalXrp != null) setGoal(p.goalXrp);
+      if (p.riskLevel != null) setRiskLevel(p.riskLevel);
+      if (p.intervalMin != null) setIntervalMin(p.intervalMin);
+      if (p.dailyLossLimitXrp != null) setDailyLossLimit(p.dailyLossLimitXrp);
+      if (p.notificationsEnabled && 'Notification' in window && Notification.permission === 'granted') {
+        setNotifEnabled(true);
+      }
+      savePrefs(p);
+    };
+
+    const local = loadPrefs();
+    apply(local);
+
+    fetch('/api/v1/user/preferences', {
+      headers: { 'x-admin-key': process.env.NEXT_PUBLIC_ADMIN_API_KEY || '' },
+    })
+      .then(r => r.ok ? r.json() : null)
+      .then(server => { if (server) apply(server); })
+      .catch(() => {});
   }, []);
 
   const playChime = () => {
@@ -78,6 +95,14 @@ export function TradingDeskPanel() {
     }
   };
 
+  const saveToServer = (partial: any) => {
+    fetch('/api/v1/user/preferences', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-key': process.env.NEXT_PUBLIC_ADMIN_API_KEY || '' },
+      body: JSON.stringify(partial),
+    }).catch(() => {});
+  };
+
   const enableNotifs = async () => {
     if (!('Notification' in window)) return;
     const perm = await Notification.requestPermission();
@@ -85,12 +110,7 @@ export function TradingDeskPanel() {
     setNotifEnabled(enabled);
     const p = { ...loadPrefs(), notificationsEnabled: enabled };
     savePrefs(p);
-    // also try server prefs (best-effort)
-    fetch('/api/v1/user/preferences', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-admin-key': process.env.NEXT_PUBLIC_ADMIN_API_KEY || '' },
-      body: JSON.stringify({ notificationsEnabled: enabled }),
-    }).catch(() => {});
+    saveToServer({ notificationsEnabled: enabled });
     if (enabled) notify('DCP Trading Desk', 'Notifications enabled');
   };
 
@@ -189,23 +209,23 @@ export function TradingDeskPanel() {
               {pausedByRisk && <span className="ml-2 text-red-400">Paused by daily loss</span>}
             </div>
             <input type="range" min={5} max={100} value={goal}
-              onChange={(e) => { const v = Number(e.target.value); setGoal(v); postControl('goal', v); }}
+              onChange={(e) => { const v = Number(e.target.value); setGoal(v); postControl('goal', v); saveToServer({ goalXrp: v }); }}
               className="w-full accent-cyan-400" />
           </div>
 
           <div>
             <div className="text-xs text-cyan-200/70 mb-1">Risk Level {riskLevel} – {riskLabels[riskLevel]}</div>
             <input type="range" min={1} max={5} value={riskLevel}
-              onChange={(e) => { const v = Number(e.target.value); setRiskLevel(v); postControl('risk_level', v); }}
+              onChange={(e) => { const v = Number(e.target.value); setRiskLevel(v); postControl('risk_level', v); saveToServer({ riskLevel: v }); }}
               className="w-full accent-cyan-400" />
           </div>
 
           <div className="flex flex-wrap items-center gap-3 text-xs text-cyan-200/70">
             <span>Daily loss limit</span>
-            <input type="number" value={dailyLossLimit} onChange={(e) => { const v = Number(e.target.value); setDailyLossLimit(v); postControl('daily_loss_limit', v); }}
+            <input type="number" value={dailyLossLimit} onChange={(e) => { const v = Number(e.target.value); setDailyLossLimit(v); postControl('daily_loss_limit', v); saveToServer({ dailyLossLimitXrp: v }); }}
               className="w-14 bg-black/40 border border-cyan-800 rounded px-1 py-1 text-white" /> XRP
             <span className="ml-2">Interval</span>
-            <select value={intervalMin} onChange={(e) => { const v = Number(e.target.value); setIntervalMin(v); postControl('interval_min', v); }}
+            <select value={intervalMin} onChange={(e) => { const v = Number(e.target.value); setIntervalMin(v); postControl('interval_min', v); saveToServer({ intervalMin: v }); }}
               className="bg-black/40 border border-cyan-800 rounded px-1 py-1 text-white">
               <option value={15}>15m</option><option value={30}>30m</option><option value={60}>1h</option><option value={240}>4h</option>
             </select>
