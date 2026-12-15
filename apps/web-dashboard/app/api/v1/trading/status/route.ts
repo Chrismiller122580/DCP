@@ -6,11 +6,13 @@ const FALLBACK = {
   risk: 'balanced',
   riskLevel: 3,
   tradingWallet: 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71',
-  balance: 1406.86,
-  spendable: 1405.26,
-  netPnl: 0.02,
+  balance: 1406.856584,
+  spendable: 1405.456584,
+  netPnl: -0.1777,
+  netPnlAfterFees: -0.1777,
+  netPnlBeforeFees: 0.0639,
   goal: 20,
-  note: 'Flat after RLUSD exit',
+  note: 'XAH cleanup done. Reserve 1.4 XRP.',
 };
 
 function isAdmin(request: Request) {
