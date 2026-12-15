@@ -9,17 +9,8 @@ export function TradingDeskPanel() {
   const [signLink, setSignLink] = useState<{ url: string; label: string } | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [showData, setShowData] = useState(true);
-
-  // Placeholder data matching previous mobile view — replace with real API later
-  const positions = [
-    { token: 'XAH', amount: '21.3321199776807', issuer: 'rswh1fvy…' },
-    { token: 'RLUSD', amount: '3.90374998636949', issuer: 'rMxCKbED…' },
-  ];
-  const recentTx = [
-    { time: '11:22:10 PM', type: 'OfferCreate', hash: '26EC45B2…', status: 'Success' },
-    { time: '10:15:41 PM', type: 'Payment', hash: '14666065…', status: 'Success' },
-    { time: '10:14:50 PM', type: 'Payment', hash: 'E89BC265…', status: 'Success' },
-  ];
+  const [positions, setPositions] = useState<any[]>([]);
+  const [recentTx, setRecentTx] = useState<any[]>([]);
 
   useEffect(() => {
     const load = async () => {
@@ -30,6 +21,12 @@ export function TradingDeskPanel() {
 
       const link = await fetch('/api/v1/trading/latest-sign').then(r => r.json()).catch(() => null);
       if (link?.url) setSignLink(link);
+
+      const pos = await fetch('/api/v1/trading/positions').then(r => r.json()).catch(() => []);
+      setPositions(Array.isArray(pos) ? pos : []);
+
+      const txs = await fetch('/api/v1/trading/transactions').then(r => r.json()).catch(() => []);
+      setRecentTx(Array.isArray(txs) ? txs : []);
     };
     load();
     const id = setInterval(load, 10000);
@@ -92,9 +89,7 @@ export function TradingDeskPanel() {
       {signLink?.url ? (
         <div className="mt-4 p-4 border border-dcp-teal rounded mb-6">
           <p className="text-sm font-medium text-dcp-cyan mb-2">{signLink.label || 'Sign in Xaman'}</p>
-          <a href={signLink.url} target="_blank" rel="noopener" className="btn btn-primary text-sm">
-            Open in Xaman
-          </a>
+          <a href={signLink.url} target="_blank" rel="noopener" className="btn btn-primary text-sm">Open in Xaman</a>
           <p className="text-xs text-zinc-500 mt-2 break-all">{signLink.url}</p>
         </div>
       ) : (
@@ -118,7 +113,7 @@ export function TradingDeskPanel() {
                   <tr key={p.token} className="border-b border-zinc-800">
                     <td className="py-1">{p.token}</td>
                     <td className="py-1">{p.amount}</td>
-                    <td className="py-1">{p.issuer}</td>
+                    <td className="py-1">{p.issuer?.slice(0, 10)}…</td>
                   </tr>
                 ))}
               </tbody>
@@ -151,9 +146,7 @@ export function TradingDeskPanel() {
         </>
       )}
 
-      {status && (
-        <pre className="mt-4 text-xs text-zinc-400">{JSON.stringify(status, null, 2)}</pre>
-      )}
+      {status && <pre className="mt-4 text-xs text-zinc-400">{JSON.stringify(status, null, 2)}</pre>}
     </div>
   );
 }
