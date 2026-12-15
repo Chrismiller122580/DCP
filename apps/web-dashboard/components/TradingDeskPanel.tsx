@@ -37,9 +37,11 @@ export function TradingDeskPanel() {
   const [events, setEvents] = useState<string[]>(['Panel loaded']);
   const [expirySec, setExpirySec] = useState<number | null>(null);
   const [notifEnabled, setNotifEnabled] = useState(false);
+  const [profile, setProfile] = useState<any>(null);
   const lastSignUrl = useRef<string | null>(null);
 
   const [open, setOpen] = useState({
+    profile: true,
     controls: true,
     scan: false,
     holdings: true,
@@ -49,7 +51,6 @@ export function TradingDeskPanel() {
 
   const riskLabels = ['', 'Preserve', 'Low', 'Balanced', 'High', 'Aggressive'];
 
-  // Load preferences from server on startup (falls back to localStorage)
   useEffect(() => {
     const apply = (p: any) => {
       if (p.goalXrp != null) setGoal(p.goalXrp);
@@ -59,6 +60,7 @@ export function TradingDeskPanel() {
       if (p.notificationsEnabled && 'Notification' in window && Notification.permission === 'granted') {
         setNotifEnabled(true);
       }
+      setProfile(p);
       savePrefs(p);
     };
 
@@ -100,7 +102,10 @@ export function TradingDeskPanel() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-admin-key': process.env.NEXT_PUBLIC_ADMIN_API_KEY || '' },
       body: JSON.stringify(partial),
-    }).catch(() => {});
+    })
+      .then(r => r.ok ? r.json() : null)
+      .then(server => { if (server) setProfile(server); })
+      .catch(() => {});
   };
 
   const enableNotifs = async () => {
@@ -200,6 +205,20 @@ export function TradingDeskPanel() {
         <button onClick={() => setShowWallet(!showWallet)} className="text-xs text-cyan-400">{showWallet ? 'Hide' : 'Reveal'}</button>
         <button onClick={copyWallet} className="text-xs text-cyan-400">{copied ? 'Copied' : 'Copy'}</button>
       </div>
+
+      <Section id="profile" title="Profile">
+        <div className="text-xs text-cyan-100/80 space-y-1">
+          <div><span className="text-cyan-300/70">Email</span> {profile?.email || 'Cortlandblackstone@gmail.com'}</div>
+          <div><span className="text-cyan-300/70">Role</span> admin</div>
+          <div><span className="text-cyan-300/70">Notifications</span> {profile?.notificationsEnabled ? 'On' : 'Off'}</div>
+          <div><span className="text-cyan-300/70">Sound</span> {profile?.soundEnabled !== false ? 'On' : 'Off'}</div>
+          <div><span className="text-cyan-300/70">Goal</span> +{profile?.goalXrp ?? goal} XRP / 30d</div>
+          <div><span className="text-cyan-300/70">Risk</span> {profile?.riskLevel ?? riskLevel} – {riskLabels[profile?.riskLevel ?? riskLevel]}</div>
+          <div><span className="text-cyan-300/70">Daily loss limit</span> {profile?.dailyLossLimitXrp ?? dailyLossLimit} XRP</div>
+          <div><span className="text-cyan-300/70">Interval</span> {profile?.intervalMin ?? intervalMin}m</div>
+          <div><span className="text-cyan-300/70">Saved</span> {profile?.updatedAt ? new Date(profile.updatedAt).toLocaleString() : 'just now'}</div>
+        </div>
+      </Section>
 
       <Section id="controls" title="Controls">
         <div className="space-y-4">
