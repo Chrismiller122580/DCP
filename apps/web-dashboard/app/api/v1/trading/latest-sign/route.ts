@@ -1,17 +1,20 @@
 import { NextResponse } from 'next/server';
+import { getTrading, setTrading } from '@/lib/tradingStore';
 
-let latestSign: { url: string; label: string; expires?: string } | null = null;
+const FALLBACK = { url: null, label: null, expires: null };
 
 export async function GET() {
-  return NextResponse.json(latestSign || { url: null });
+  const sign = await getTrading('latest-sign', FALLBACK);
+  return NextResponse.json(sign);
 }
 
 export async function POST(request: Request) {
   const body = await request.json();
-  latestSign = {
+  const sign = {
     url: body.url,
     label: body.label || 'Sign in Xaman',
     expires: body.expires,
   };
+  await setTrading('latest-sign', sign);
   return NextResponse.json({ ok: true });
 }
