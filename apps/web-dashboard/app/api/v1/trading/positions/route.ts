@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getTrading, setTrading } from '@/lib/tradingStore';
 
-const FALLBACK = [{ token: 'XAH', amount: '0', issuer: 'rswh1fvy…' }];
+const FALLBACK = [
+  { token: 'RLUSD', amount: '55.329', valueXrp: '41.5', pnl: '-1.97', issuer: 'rMxCKbEDwqr76QuheSUMdEGf4B9xJ8m5De' },
+];
 
 export async function GET() {
   const positions = await getTrading('positions', FALLBACK);
