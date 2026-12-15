@@ -9,22 +9,42 @@ export function TradingDeskPanel() {
   const [loading, setLoading] = useState(false);
   const [showData, setShowData] = useState(true);
   const [live, setLive] = useState<any>(null);
+  const [goal, setGoal] = useState(100);
+  const [goalInput, setGoalInput] = useState('100');
+  const [editingGoal, setEditingGoal] = useState(false);
 
   useEffect(() => {
     const load = async () => {
       try {
-        const [linkRes, liveRes] = await Promise.all([
+        const [linkRes, liveRes, goalRes] = await Promise.all([
           fetch('/api/v1/trading/latest-sign').then(r => r.json()).catch(() => null),
           fetch('/api/v1/trading/live').then(r => r.json()).catch(() => null),
+          fetch('/api/v1/trading/goal').then(r => r.json()).catch(() => null),
         ]);
         if (linkRes?.url) setSignLink(linkRes);
         if (liveRes && !liveRes.error) setLive(liveRes);
+        if (goalRes?.goal) {
+          setGoal(goalRes.goal);
+          setGoalInput(String(goalRes.goal));
+        }
       } catch {}
     };
     load();
     const id = setInterval(load, 15000);
     return () => clearInterval(id);
   }, []);
+
+  const saveGoal = async () => {
+    const next = Number(goalInput);
+    if (isNaN(next) || next <= 0) return;
+    await fetch('/api/v1/trading/goal', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ goal: next }),
+    });
+    setGoal(next);
+    setEditingGoal(false);
+  };
 
   const toggleAuto = async () => {
     setLoading(true);
@@ -60,9 +80,26 @@ export function TradingDeskPanel() {
           <div>
             <p className="text-sm text-zinc-300">Trading wallet</p>
             <p className="mono text-dcp-cyan text-sm">rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71</p>
-            <p className="text-sm text-zinc-300 mt-1">
-              Balance: {live?.xrpBalance ?? '…'} XRP · Goal: 100 XRP
-            </p>
+            <div className="flex items-center gap-2 mt-1 text-sm text-zinc-300">
+              <span>Balance: {live?.xrpBalance ?? '…'} XRP · Goal:</span>
+              {editingGoal ? (
+                <>
+                  <input
+                    className="input w-20 text-xs py-1"
+                    value={goalInput}
+                    onChange={(e) => setGoalInput(e.target.value)}
+                    type="number"
+                  />
+                  <button onClick={saveGoal} className="btn btn-primary text-xs px-2 py-1">Save</button>
+                  <button onClick={() => setEditingGoal(false)} className="btn btn-secondary text-xs px-2 py-1">Cancel</button>
+                </>
+              ) : (
+                <>
+                  <span>{goal} XRP</span>
+                  <button onClick={() => setEditingGoal(true)} className="text-xs text-dcp-cyan hover:underline">edit</button>
+                </>
+              )}
+            </div>
           </div>
           <div className="flex flex-wrap gap-2">
             <button onClick={toggleAuto} disabled={loading} className="btn btn-primary">
