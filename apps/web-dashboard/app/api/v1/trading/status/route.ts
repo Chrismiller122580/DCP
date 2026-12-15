@@ -2,13 +2,15 @@ import { NextResponse } from 'next/server';
 
 let status = {
   autoTrade: true,
-  risk: 'high',
+  risk: 'balanced',
+  riskLevel: 3,
   tradingWallet: 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71',
-  balance: 1401.67,
-  spendable: 1400.07,
-  tradingEquity: 30.60,
-  goal: 100,
-  note: 'Full Xaman wallet balance + trading equity',
+  balance: 1406.86,
+  spendable: 1405.26,
+  tradingEquity: 30.66,
+  netPnl: 0.02,
+  goal: 20,
+  note: 'Flat after RLUSD exit. +0.02 of +20 after fees.',
 };
 
 function isAdmin(request: Request) {

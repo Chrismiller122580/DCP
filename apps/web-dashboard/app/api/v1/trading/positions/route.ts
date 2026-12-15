@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 
 let positions: any[] = [
-  { token: 'RLUSD', amount: '3.90374998636949', issuer: 'rMxCKbEDwqr76QuheSUMdEGf4B9xJ8m5De' },
+  { token: 'XAH', amount: '0', issuer: 'rswh1fvyLqHiN1u1p5b5m5d5m5d5m5d5m5' },
 ];
 
 export async function GET() {
