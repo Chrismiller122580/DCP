@@ -19,9 +19,6 @@ export function TradingDeskPanel() {
   const [recentTx, setRecentTx] = useState<any[]>([]);
   const [scanReasons, setScanReasons] = useState<any[]>([]);
   const [showAllScans, setShowAllScans] = useState(false);
-  const [pnlHistory] = useState<number[]>([-6.13, -6.1, -6.05, -6.0, 0.04]);
-  const [allowList] = useState<string[]>(['RLUSD']);
-  const [blockList] = useState<string[]>([]);
   const [events, setEvents] = useState<string[]>(['Panel loaded']);
   const [expirySec, setExpirySec] = useState<number | null>(null);
   const [notifEnabled, setNotifEnabled] = useState(false);
@@ -112,14 +109,16 @@ export function TradingDeskPanel() {
     setTimeout(() => setCopied(false), 1500);
   };
 
-  const pnl = status?.netPnl ?? 0.04;
+  // Fee-aware: use status.netPnlAfterFees if present, else subtract known fee
+  const rawPnl = status?.netPnl ?? 0.02;
+  const feeEstimate = status?.totalFees ?? 0.0416;
+  const pnl = status?.netPnlAfterFees ?? (rawPnl - feeEstimate);
   const progress = Math.min(100, Math.max(0, (pnl / goal) * 100));
   const pausedByRisk = pnl < -dailyLossLimit;
 
   const allTokens = [
     { token: 'XRP', amount: status?.balance?.toFixed?.(2) ?? '—' },
     ...positions.map(p => ({ token: p.token, amount: p.amount })),
-    ...(positions.find(p => p.token === 'XAH') ? [] : [{ token: 'XAH', amount: '0' }]),
   ];
 
   const btn = "rounded-full px-4 py-2.5 text-sm font-medium bg-gradient-to-r from-cyan-500 to-teal-400 text-white shadow-md hover:opacity-90 disabled:opacity-50";
@@ -156,7 +155,10 @@ export function TradingDeskPanel() {
       <Section id="controls" title="Controls">
         <div className="space-y-4">
           <div>
-            <div className="text-xs text-cyan-200/70 mb-1">Goal +{goal} XRP / 30d · P&L {pnl.toFixed(2)} ({progress.toFixed(0)}%)</div>
+            <div className="text-xs text-cyan-200/70 mb-1">
+              Goal +{goal} XRP / 30d · P&L {pnl.toFixed(2)} after fees ({progress.toFixed(0)}%)
+              {pausedByRisk && <span className="ml-2 text-red-400">Paused by daily loss</span>}
+            </div>
             <input type="range" min={5} max={100} value={goal}
               onChange={(e) => { const v = Number(e.target.value); setGoal(v); postControl('goal', v); }}
               className="w-full accent-cyan-400" />
@@ -171,9 +173,8 @@ export function TradingDeskPanel() {
 
           <div className="flex flex-wrap items-center gap-3 text-xs text-cyan-200/70">
             <span>Daily loss limit</span>
-            <input type="number" value={dailyLossLimit} onChange={(e) => setDailyLossLimit(Number(e.target.value))}
+            <input type="number" value={dailyLossLimit} onChange={(e) => { const v = Number(e.target.value); setDailyLossLimit(v); postControl('daily_loss_limit', v); }}
               className="w-14 bg-black/40 border border-cyan-800 rounded px-1 py-1 text-white" /> XRP
-            {pausedByRisk && <span className="text-red-400">Paused by risk</span>}
             <span className="ml-2">Interval</span>
             <select value={intervalMin} onChange={(e) => { const v = Number(e.target.value); setIntervalMin(v); postControl('interval_min', v); }}
               className="bg-black/40 border border-cyan-800 rounded px-1 py-1 text-white">
@@ -182,11 +183,12 @@ export function TradingDeskPanel() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <button onClick={() => { setMode('auto'); postControl('mode', 'auto'); }} className={mode==='auto'?btn:btnSecondary}>Auto</button>
+            <button onClick={() => { setMode('auto'); postControl('mode', 'auto'); }} className={mode==='auto'?btn:btnSecondary} disabled={pausedByRisk}>Auto</button>
             <button onClick={() => { setMode('exits'); postControl('mode', 'exits'); }} className={mode==='exits'?btn:btnSecondary}>Exits only</button>
             <button onClick={() => { setMode('paused'); postControl('mode', 'paused'); }} className={mode==='paused'?btn:btnSecondary}>Paused</button>
             <button onClick={() => { setPreparing(true); postControl('prepare', 'buy').finally(()=>setPreparing(false)); }} disabled={preparing || pausedByRisk} className={btn}>Buy</button>
             <button onClick={() => { setPreparing(true); postControl('prepare', 'sell').finally(()=>setPreparing(false)); }} disabled={preparing} className={btn}>Sell</button>
+            <button onClick={() => postControl('cleanup_trustlines', true)} className={btnSecondary}>Cleanup trust lines</button>
           </div>
 
           {signLink?.url && (
