@@ -37,6 +37,8 @@ export function TradingDeskPanel() {
   const [events, setEvents] = useState<string[]>(['Panel loaded']);
   const [expirySec, setExpirySec] = useState<number | null>(null);
   const [notifEnabled, setNotifEnabled] = useState(false);
+  const [goalLocked, setGoalLocked] = useState(false);
+  const [riskLocked, setRiskLocked] = useState(false);
   const lastSignUrl = useRef<string | null>(null);
 
   const [open, setOpen] = useState({
@@ -58,6 +60,8 @@ export function TradingDeskPanel() {
       if (p.notificationsEnabled && 'Notification' in window && Notification.permission === 'granted') {
         setNotifEnabled(true);
       }
+      if (typeof p.goalLocked === 'boolean') setGoalLocked(p.goalLocked);
+      if (typeof p.riskLocked === 'boolean') setRiskLocked(p.riskLocked);
       savePrefs(p);
     };
 
@@ -152,6 +156,20 @@ export function TradingDeskPanel() {
     setEvents(e => [`${new Date().toLocaleTimeString()} ${action}`, ...e].slice(0, 15));
   };
 
+  const toggleLock = (which: 'goal' | 'risk') => {
+    if (which === 'goal') {
+      const next = !goalLocked;
+      setGoalLocked(next);
+      saveToServer({ goalLocked: next });
+      postControl('lock_goal', { locked: next, goal });
+    } else {
+      const next = !riskLocked;
+      setRiskLocked(next);
+      saveToServer({ riskLocked: next });
+      postControl('lock_risk', { locked: next, riskLevel });
+    }
+  };
+
   const copyWallet = () => {
     navigator.clipboard.writeText(WALLET);
     setCopied(true);
@@ -207,16 +225,22 @@ export function TradingDeskPanel() {
               Goal +{goal} XRP / 30d · P&L {pnl.toFixed(2)} after fees ({progress.toFixed(0)}%)
               {pausedByRisk && <span className="ml-2 text-red-400">Paused by daily loss</span>}
             </div>
-            <input type="range" min={5} max={100} value={goal}
-              onChange={(e) => { const v = Number(e.target.value); setGoal(v); postControl('goal', v); saveToServer({ goalXrp: v }); }}
-              className="w-full accent-cyan-400" />
+            <div className="flex items-center gap-2">
+              <input type="range" min={5} max={100} value={goal} disabled={goalLocked}
+                onChange={(e) => { const v = Number(e.target.value); setGoal(v); postControl('goal', v); saveToServer({ goalXrp: v }); }}
+                className="w-full accent-cyan-400 disabled:opacity-40" />
+              <button onClick={() => toggleLock('goal')} className="text-xs text-cyan-300 whitespace-nowrap">{goalLocked ? '🔒 Locked' : '🔓 Lock'}</button>
+            </div>
           </div>
 
           <div>
             <div className="text-xs text-cyan-200/70 mb-1">Risk Level {riskLevel} – {riskLabels[riskLevel]}</div>
-            <input type="range" min={1} max={5} value={riskLevel}
-              onChange={(e) => { const v = Number(e.target.value); setRiskLevel(v); postControl('risk_level', v); saveToServer({ riskLevel: v }); }}
-              className="w-full accent-cyan-400" />
+            <div className="flex items-center gap-2">
+              <input type="range" min={1} max={5} value={riskLevel} disabled={riskLocked}
+                onChange={(e) => { const v = Number(e.target.value); setRiskLevel(v); postControl('risk_level', v); saveToServer({ riskLevel: v }); }}
+                className="w-full accent-cyan-400 disabled:opacity-40" />
+              <button onClick={() => toggleLock('risk')} className="text-xs text-cyan-300 whitespace-nowrap">{riskLocked ? '🔒 Locked' : '🔓 Lock'}</button>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 text-xs text-cyan-200/70">
