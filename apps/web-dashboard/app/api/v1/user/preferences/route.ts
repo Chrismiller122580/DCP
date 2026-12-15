@@ -5,6 +5,11 @@ const DEFAULT_PREFS = {
   email: 'Cortlandblackstone@gmail.com',
   notificationsEnabled: false,
   soundEnabled: true,
+  riskLevel: 3,
+  goalXrp: 20,
+  dailyLossLimitXrp: 8,
+  intervalMin: 30,
+  tradingWallet: 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71',
 };
 
 function isAdmin(request: Request) {
