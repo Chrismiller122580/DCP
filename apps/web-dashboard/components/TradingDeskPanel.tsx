@@ -18,6 +18,7 @@ export function TradingDeskPanel() {
   const [positions, setPositions] = useState<any[]>([]);
   const [recentTx, setRecentTx] = useState<any[]>([]);
   const [scanReasons, setScanReasons] = useState<any[]>([]);
+  const [showAllScans, setShowAllScans] = useState(false);
   const [pnlHistory] = useState<number[]>([-6.13, -6.1, -6.05, -6.0, 0.04]);
   const [allowList] = useState<string[]>(['RLUSD']);
   const [blockList] = useState<string[]>([]);
@@ -28,9 +29,9 @@ export function TradingDeskPanel() {
 
   const [open, setOpen] = useState({
     controls: true,
-    scan: true,
+    scan: false,
     holdings: true,
-    tx: true,
+    tx: false,
     events: false,
   });
 
@@ -121,17 +122,19 @@ export function TradingDeskPanel() {
     ...(positions.find(p => p.token === 'XAH') ? [] : [{ token: 'XAH', amount: '0' }]),
   ];
 
-  const btn = "rounded-full px-4 py-2 text-sm font-medium bg-gradient-to-r from-cyan-500 to-teal-400 text-white shadow-md hover:opacity-90 disabled:opacity-50";
-  const btnSecondary = "rounded-full px-4 py-2 text-sm font-medium bg-gradient-to-r from-teal-700 to-cyan-800 text-white shadow-md hover:opacity-90";
+  const btn = "rounded-full px-4 py-2.5 text-sm font-medium bg-gradient-to-r from-cyan-500 to-teal-400 text-white shadow-md hover:opacity-90 disabled:opacity-50";
+  const btnSecondary = "rounded-full px-4 py-2.5 text-sm font-medium bg-gradient-to-r from-teal-700 to-cyan-800 text-white shadow-md hover:opacity-90";
 
   const Section = ({ id, title, children }: { id: keyof typeof open; title: string; children: React.ReactNode }) => (
     <div className="bg-black/30 backdrop-blur rounded-2xl mb-3 border border-cyan-900/40">
-      <button onClick={() => setOpen(o => ({ ...o, [id]: !o[id] }))} className="w-full text-left px-4 py-2.5 text-sm font-medium text-cyan-300 flex justify-between">
+      <button onClick={() => setOpen(o => ({ ...o, [id]: !o[id] }))} className="w-full text-left px-4 py-3 text-sm font-medium text-cyan-300 flex justify-between">
         {title} <span className="text-cyan-600">{open[id] ? '−' : '+'}</span>
       </button>
-      {open[id] && <div className="px-4 pb-3">{children}</div>}
+      {open[id] && <div className="px-4 pb-4 pt-1">{children}</div>}
     </div>
   );
+
+  const visibleScans = showAllScans ? scanReasons : scanReasons.slice(0, 4);
 
   return (
     <div className="rounded-3xl p-5 mb-8 bg-gradient-to-b from-cyan-950 via-teal-950 to-slate-950 border border-cyan-800/30 shadow-xl">
@@ -151,7 +154,7 @@ export function TradingDeskPanel() {
       </div>
 
       <Section id="controls" title="Controls">
-        <div className="space-y-3">
+        <div className="space-y-4">
           <div>
             <div className="text-xs text-cyan-200/70 mb-1">Goal +{goal} XRP / 30d · P&L {pnl.toFixed(2)} ({progress.toFixed(0)}%)</div>
             <input type="range" min={5} max={100} value={goal}
@@ -169,11 +172,11 @@ export function TradingDeskPanel() {
           <div className="flex flex-wrap items-center gap-3 text-xs text-cyan-200/70">
             <span>Daily loss limit</span>
             <input type="number" value={dailyLossLimit} onChange={(e) => setDailyLossLimit(Number(e.target.value))}
-              className="w-14 bg-black/40 border border-cyan-800 rounded px-1 py-0.5 text-white" /> XRP
+              className="w-14 bg-black/40 border border-cyan-800 rounded px-1 py-1 text-white" /> XRP
             {pausedByRisk && <span className="text-red-400">Paused by risk</span>}
             <span className="ml-2">Interval</span>
             <select value={intervalMin} onChange={(e) => { const v = Number(e.target.value); setIntervalMin(v); postControl('interval_min', v); }}
-              className="bg-black/40 border border-cyan-800 rounded px-1 py-0.5 text-white">
+              className="bg-black/40 border border-cyan-800 rounded px-1 py-1 text-white">
               <option value={15}>15m</option><option value={30}>30m</option><option value={60}>1h</option><option value={240}>4h</option>
             </select>
           </div>
@@ -197,20 +200,25 @@ export function TradingDeskPanel() {
       </Section>
 
       <Section id="scan" title="Last Scan Reasons">
-        <ul className="text-xs text-cyan-100/70 space-y-0.5">
-          {scanReasons.map((r, i) => <li key={i} className={r.passed ? 'text-cyan-300' : ''}>{r.token}: {r.reason}</li>)}
+        <ul className="text-xs text-cyan-100/70 space-y-1">
+          {visibleScans.map((r, i) => <li key={i} className={r.passed ? 'text-cyan-300' : ''}>{r.token}: {r.reason}</li>)}
         </ul>
+        {scanReasons.length > 4 && (
+          <button onClick={() => setShowAllScans(!showAllScans)} className="text-xs text-cyan-400 mt-2">
+            {showAllScans ? 'Show less' : `Show ${scanReasons.length - 4} more`}
+          </button>
+        )}
       </Section>
 
       <Section id="holdings" title="Wallet Holdings">
         <table className="w-full text-xs text-cyan-100/80">
-          <thead><tr className="border-b border-cyan-900"><th className="text-left py-1">Token</th><th className="text-left py-1">Amount</th><th className="text-left py-1">Actions</th></tr></thead>
+          <thead><tr className="border-b border-cyan-900"><th className="text-left py-1.5">Token</th><th className="text-left py-1.5">Amount</th><th className="text-left py-1.5">Actions</th></tr></thead>
           <tbody>
             {allTokens.map((p) => (
               <tr key={p.token} className="border-b border-cyan-950">
-                <td className="py-1">{p.token}</td>
-                <td className="py-1">{p.amount}</td>
-                <td className="py-1">
+                <td className="py-1.5">{p.token}</td>
+                <td className="py-1.5">{p.amount}</td>
+                <td className="py-1.5">
                   {p.token !== 'XRP' && Number(p.amount) > 0 && (
                     <>
                       <button onClick={() => postControl('sell_now', p.token)} className="text-red-400 mr-2">Sell</button>
@@ -226,10 +234,10 @@ export function TradingDeskPanel() {
 
       <Section id="tx" title="Recent Transactions">
         <table className="w-full text-xs text-cyan-100/80">
-          <thead><tr className="border-b border-cyan-900"><th className="text-left py-1">Time</th><th className="text-left py-1">Type</th><th className="text-left py-1">Status</th></tr></thead>
+          <thead><tr className="border-b border-cyan-900"><th className="text-left py-1.5">Time</th><th className="text-left py-1.5">Type</th><th className="text-left py-1.5">Status</th></tr></thead>
           <tbody>
             {recentTx.map((tx, i) => (
-              <tr key={i} className="border-b border-cyan-950"><td className="py-1">{tx.time}</td><td className="py-1">{tx.type}</td><td className="py-1 text-cyan-300">{tx.status}</td></tr>
+              <tr key={i} className="border-b border-cyan-950"><td className="py-1.5">{tx.time}</td><td className="py-1.5">{tx.type}</td><td className="py-1.5 text-cyan-300">{tx.status}</td></tr>
             ))}
           </tbody>
         </table>
