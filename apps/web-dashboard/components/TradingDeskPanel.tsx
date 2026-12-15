@@ -8,7 +8,7 @@ export function TradingDeskPanel() {
   const [autoTrade, setAutoTrade] = useState(true);
   const [risk, setRisk] = useState<'high' | 'low'>('high');
   const [status, setStatus] = useState<any>(null);
-  const [signLink, setSignLink] = useState<{ url: string; label: string } | null>(null);
+  const [signLink, setSignLink] = useState<{ url: string; label: string; qr?: string; status?: string } | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [showData, setShowData] = useState(true);
   const [positions, setPositions] = useState<any[]>([]);
@@ -33,7 +33,7 @@ export function TradingDeskPanel() {
       setRecentTx(Array.isArray(txs) ? txs : []);
     };
     load();
-    const id = setInterval(load, 10000);
+    const id = setInterval(load, 8000);
     return () => clearInterval(id);
   }, []);
 
@@ -78,7 +78,6 @@ export function TradingDeskPanel() {
       <h2 className="font-semibold text-dcp-cyan mb-4">XRP Trading Desk</h2>
       <p className="text-sm text-zinc-400 mb-1">Trading wallet: rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71</p>
 
-      {/* Goal progress */}
       <div className="mb-4">
         <p className="text-sm text-zinc-300">
           Goal: {GOAL_XRP} XRP
@@ -89,10 +88,7 @@ export function TradingDeskPanel() {
           )}
         </p>
         <div className="mt-1 h-2 bg-zinc-800 rounded overflow-hidden">
-          <div
-            className="h-full bg-dcp-cyan transition-all"
-            style={{ width: `${progress}%` }}
-          />
+          <div className="h-full bg-dcp-cyan transition-all" style={{ width: `${progress}%` }} />
         </div>
       </div>
 
@@ -113,7 +109,15 @@ export function TradingDeskPanel() {
       {signLink?.url ? (
         <div className="mt-2 mb-6 p-4 border border-dcp-teal rounded">
           <p className="text-sm font-medium text-dcp-cyan mb-2">{signLink.label || 'Sign in Xaman'}</p>
-          <a href={signLink.url} target="_blank" rel="noopener" className="btn btn-primary text-sm">Open in Xaman</a>
+          {signLink.status && <p className="text-xs text-zinc-400 mb-2">Status: {signLink.status}</p>}
+          <a href={signLink.url} target="_blank" rel="noopener" className="btn btn-primary text-sm mb-3 inline-block">
+            Open in Xaman
+          </a>
+          {signLink.qr && (
+            <div className="mt-3">
+              <img src={signLink.qr} alt="Xaman QR" className="w-40 h-40 border border-zinc-700 rounded" />
+            </div>
+          )}
           <p className="text-xs text-zinc-500 mt-2 break-all">{signLink.url}</p>
         </div>
       ) : (
