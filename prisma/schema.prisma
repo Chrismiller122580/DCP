@@ -1,5 +1,4 @@
 // Prisma schema for DCP
-// Run: cd packages/api && npx prisma generate   (or from root npm run db:generate)
 
 generator client {
   provider = "prisma-client-js"
@@ -20,34 +19,27 @@ model Merchant {
   kycVerified   Boolean  @default(false)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
-
-  invoices Invoice[]
+  invoices      Invoice[]
 }
 
 model Invoice {
   id                  String   @id @default(cuid())
   merchantId          String
   merchant            Merchant @relation(fields: [merchantId], references: [id])
-
-  amount              String   // human readable e.g. "25.50"
-  currency            String   // "XRP"
-  chain               String   // "xrpl"
-
+  amount              String
+  currency            String
+  chain               String
   destinationAddress  String
   destinationTag      Int?
   memo                String?
-
-  status              String   @default("pending") // draft | pending | paid | expired | ...
+  status              String   @default("pending")
   expiresAt           DateTime
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
   paidAt              DateTime?
-
   txHash              String?  @unique
   payerAddress        String?
-
   metadata            Json?    @default("{}")
-
   events              PaymentEvent[]
 }
 
@@ -55,12 +47,11 @@ model PaymentEvent {
   id          String   @id @default(cuid())
   invoiceId   String
   invoice     Invoice  @relation(fields: [invoiceId], references: [id])
-  eventType   String   // payment.confirmed | payment.expired
+  eventType   String
   txHash      String?
   amount      String?
   payload     Json
   createdAt   DateTime @default(now())
-
   @@index([invoiceId])
 }
 
@@ -71,7 +62,7 @@ model WebhookDelivery {
   url         String
   payload     Json
   signature   String?
-  status      String   // pending | delivered | failed
+  status      String
   attempts    Int      @default(0)
   lastError   String?
   deliveredAt DateTime?
@@ -82,10 +73,9 @@ model User {
   id           String   @id @default(cuid())
   email        String   @unique
   passwordHash String
-  role         String   @default("admin") // admin | merchant | user
+  role         String   @default("admin")
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
-
   preferences  UserPreference?
 }
 
@@ -93,7 +83,6 @@ model UserPreference {
   id                    String   @id @default(cuid())
   userId                String   @unique
   user                  User     @relation(fields: [userId], references: [id])
-
   notificationsEnabled  Boolean  @default(false)
   soundEnabled          Boolean  @default(true)
   riskLevel             Int      @default(3)
@@ -103,7 +92,13 @@ model UserPreference {
   tradingWallet         String?
   goalLocked            Boolean  @default(false)
   riskLocked            Boolean  @default(false)
-
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
+}
+
+model TradingState {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     Json
+  updatedAt DateTime @updatedAt
 }

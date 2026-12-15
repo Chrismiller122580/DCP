@@ -1,11 +1,23 @@
-// Temporary in-memory store. Neon/pg will be re-added once the lockfile is updated.
-const store = new Map<string, any>();
+import { prisma } from './prisma';
 
 export async function getTrading(key: string, fallback: any) {
-  return store.has(key) ? store.get(key) : fallback;
+  try {
+    const row = await prisma.tradingState.findUnique({ where: { key } });
+    return row?.value ?? fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 export async function setTrading(key: string, value: any) {
-  store.set(key, value);
-  return true;
+  try {
+    await prisma.tradingState.upsert({
+      where: { key },
+      create: { key, value },
+      update: { value },
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
