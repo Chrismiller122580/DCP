@@ -9,6 +9,7 @@ export function TradingDeskPanel() {
   const [riskLevel, setRiskLevel] = useState(3);
   const [intervalMin, setIntervalMin] = useState(30);
   const [mode, setMode] = useState<'auto' | 'exits' | 'paused'>('auto');
+  const [dailyLossLimit, setDailyLossLimit] = useState(8);
   const [status, setStatus] = useState<any>(null);
   const [signLink, setSignLink] = useState<any>(null);
   const [preparing, setPreparing] = useState(false);
@@ -17,6 +18,8 @@ export function TradingDeskPanel() {
   const [copied, setCopied] = useState(false);
   const [positions, setPositions] = useState<any[]>([]);
   const [recentTx, setRecentTx] = useState<any[]>([]);
+  const [scanReasons, setScanReasons] = useState<any[]>([]);
+  const [pnlHistory, setPnlHistory] = useState<number[]>([-6.13, -6.1, -6.05, -6.0, 0.04]);
 
   const riskLabels = ['', 'Preserve', 'Low', 'Balanced', 'High', 'Aggressive'];
 
@@ -35,6 +38,9 @@ export function TradingDeskPanel() {
 
       const txs = await fetch('/api/v1/trading/transactions').then(r => r.json()).catch(() => []);
       setRecentTx(Array.isArray(txs) ? txs : []);
+
+      const reasons = await fetch('/api/v1/trading/scan-reasons').then(r => r.json()).catch(() => []);
+      setScanReasons(Array.isArray(reasons) ? reasons : []);
     };
     load();
     const id = setInterval(load, 8000);
@@ -57,8 +63,8 @@ export function TradingDeskPanel() {
 
   const pnl = status?.netPnl ?? 0.04;
   const progress = Math.min(100, Math.max(0, (pnl / goal) * 100));
+  const pausedByRisk = pnl < -dailyLossLimit;
 
-  // Ensure we show common tokens even if zero
   const allTokens = [
     { token: 'XRP', amount: status?.balance?.toFixed?.(4) ?? '—', issuer: '—' },
     ...positions,
@@ -72,15 +78,11 @@ export function TradingDeskPanel() {
       <div className="flex items-center gap-2 mb-3 text-sm">
         <span className="text-zinc-400">Trading wallet:</span>
         <code className="text-zinc-200">{showWallet ? WALLET : WALLET.slice(0, 6) + '…' + WALLET.slice(-4)}</code>
-        <button onClick={() => setShowWallet(!showWallet)} className="text-xs text-dcp-cyan underline">
-          {showWallet ? 'Hide' : 'Reveal'}
-        </button>
-        <button onClick={copyWallet} className="text-xs text-dcp-cyan underline">
-          {copied ? 'Copied' : 'Copy'}
-        </button>
+        <button onClick={() => setShowWallet(!showWallet)} className="text-xs text-dcp-cyan underline">{showWallet ? 'Hide' : 'Reveal'}</button>
+        <button onClick={copyWallet} className="text-xs text-dcp-cyan underline">{copied ? 'Copied' : 'Copy'}</button>
       </div>
 
-      {/* Goal */}
+      {/* Goal + sparkline */}
       <div className="mb-4">
         <label className="text-sm text-zinc-300">Goal: +{goal} XRP net profit / 30 days</label>
         <input type="range" min={5} max={100} value={goal}
@@ -90,14 +92,27 @@ export function TradingDeskPanel() {
         <div className="mt-1 h-2 bg-zinc-800 rounded overflow-hidden">
           <div className="h-full bg-dcp-cyan" style={{ width: `${progress}%` }} />
         </div>
+        <div className="mt-2 flex items-end h-8 gap-0.5">
+          {pnlHistory.map((v, i) => (
+            <div key={i} className="bg-dcp-cyan/70 flex-1" style={{ height: `${Math.max(4, Math.abs(v) * 4)}px` }} title={v.toFixed(2)} />
+          ))}
+        </div>
+        <p className="text-xs text-zinc-500">P&L sparkline (last points)</p>
       </div>
 
-      {/* Risk */}
+      {/* Risk + daily loss */}
       <div className="mb-4">
         <label className="text-sm text-zinc-300">Risk: Level {riskLevel} – {riskLabels[riskLevel]}</label>
         <input type="range" min={1} max={5} value={riskLevel}
           onChange={(e) => { const v = Number(e.target.value); setRiskLevel(v); postControl('risk_level', v); }}
           className="w-full mt-1" />
+        <div className="mt-2 flex items-center gap-2 text-sm">
+          <span className="text-zinc-400">Daily loss limit:</span>
+          <input type="number" value={dailyLossLimit} onChange={(e) => setDailyLossLimit(Number(e.target.value))}
+            className="w-16 bg-zinc-800 text-zinc-200 rounded px-1 py-0.5 text-sm" />
+          <span className="text-zinc-500">XRP</span>
+          {pausedByRisk && <span className="text-red-400 text-xs ml-2">Paused by risk rule</span>}
+        </div>
       </div>
 
       {/* Interval + modes */}
@@ -117,7 +132,7 @@ export function TradingDeskPanel() {
         <button onClick={() => { setMode('auto'); postControl('mode', 'auto'); }} className={`btn ${mode==='auto'?'btn-primary':'btn-secondary'}`}>Auto</button>
         <button onClick={() => { setMode('exits'); postControl('mode', 'exits'); }} className={`btn ${mode==='exits'?'btn-primary':'btn-secondary'}`}>Exits only</button>
         <button onClick={() => { setMode('paused'); postControl('mode', 'paused'); }} className={`btn ${mode==='paused'?'btn-primary':'btn-secondary'}`}>Paused</button>
-        <button onClick={() => { setPreparing(true); postControl('prepare', 'buy').finally(()=>setPreparing(false)); }} disabled={preparing} className="btn btn-primary bg-green-600">{preparing ? 'Preparing…' : 'Prepare Buy'}</button>
+        <button onClick={() => { setPreparing(true); postControl('prepare', 'buy').finally(()=>setPreparing(false)); }} disabled={preparing || pausedByRisk} className="btn btn-primary bg-green-600">{preparing ? 'Preparing…' : 'Prepare Buy'}</button>
         <button onClick={() => { setPreparing(true); postControl('prepare', 'sell').finally(()=>setPreparing(false)); }} disabled={preparing} className="btn btn-primary bg-red-600">{preparing ? 'Preparing…' : 'Prepare Sell'}</button>
         <button onClick={() => setShowData(!showData)} className="btn btn-secondary text-sm">{showData ? 'Hide Data' : 'Show Data'}</button>
       </div>
@@ -134,21 +149,44 @@ export function TradingDeskPanel() {
 
       {showData && (
         <>
+          {/* 1. Last-scan reasons */}
+          <div className="mb-6">
+            <h3 className="text-dcp-cyan font-medium mb-2">Last Scan Reasons</h3>
+            {scanReasons.length === 0 ? <p className="text-sm text-zinc-500">No scan data yet</p> : (
+              <ul className="text-sm text-zinc-300 space-y-1">
+                {scanReasons.map((r, i) => (
+                  <li key={i} className={r.passed ? 'text-green-400' : 'text-zinc-400'}>
+                    {r.token}: {r.reason}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {/* Holdings with per-position actions */}
           <div className="mb-6">
             <h3 className="text-dcp-cyan font-medium mb-2">Wallet Holdings (all tokens)</h3>
             <table className="w-full text-sm text-zinc-300">
-              <thead><tr className="border-b border-zinc-700"><th className="text-left py-1">Token</th><th className="text-left py-1">Amount</th><th className="text-left py-1">Issuer</th></tr></thead>
+              <thead><tr className="border-b border-zinc-700"><th className="text-left py-1">Token</th><th className="text-left py-1">Amount</th><th className="text-left py-1">Actions</th></tr></thead>
               <tbody>
                 {allTokens.map((p) => (
                   <tr key={p.token} className="border-b border-zinc-800">
                     <td className="py-1">{p.token}</td>
                     <td className="py-1">{p.amount}</td>
-                    <td className="py-1 text-xs">{p.issuer}</td>
+                    <td className="py-1">
+                      {p.token !== 'XRP' && Number(p.amount) > 0 && (
+                        <>
+                          <button onClick={() => postControl('sell_now', p.token)} className="text-xs text-red-400 mr-2">Sell now</button>
+                          <button onClick={() => postControl('move_stop_be', p.token)} className="text-xs text-dcp-cyan">BE stop</button>
+                        </>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+
           <div>
             <h3 className="text-dcp-cyan font-medium mb-2">Recent Transactions</h3>
             <table className="w-full text-sm text-zinc-300">
