@@ -1,16 +1,16 @@
 import { NextResponse } from 'next/server';
+import { getTrading, setTrading } from '@/lib/tradingStore';
 
-let status = {
+const FALLBACK = {
   autoTrade: true,
   risk: 'balanced',
   riskLevel: 3,
   tradingWallet: 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71',
   balance: 1406.86,
   spendable: 1405.26,
-  tradingEquity: 30.66,
   netPnl: 0.02,
   goal: 20,
-  note: 'Flat after RLUSD exit. +0.02 of +20 after fees.',
+  note: 'Flat after RLUSD exit',
 };
 
 function isAdmin(request: Request) {
@@ -20,17 +20,15 @@ function isAdmin(request: Request) {
 }
 
 export async function GET(request: Request) {
-  if (!isAdmin(request)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const status = await getTrading('status', FALLBACK);
   return NextResponse.json(status);
 }
 
 export async function POST(request: Request) {
-  if (!isAdmin(request)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const body = await request.json();
-  status = { ...status, ...body };
+  const current = await getTrading('status', FALLBACK);
+  await setTrading('status', { ...current, ...body });
   return NextResponse.json({ ok: true });
 }

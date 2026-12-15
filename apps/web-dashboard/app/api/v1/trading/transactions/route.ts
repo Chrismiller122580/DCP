@@ -1,19 +1,17 @@
 import { NextResponse } from 'next/server';
+import { getTrading, setTrading } from '@/lib/tradingStore';
 
-let recent: any[] = [
-  { time: '7:31 PM', type: 'OfferCreate', hash: 'FE9C32C8…', status: 'Success' },
-  { time: '6:22 PM', type: 'OfferCreate', hash: '26EC45B2…', status: 'Success' },
-  { time: '5:15 PM', type: 'Payment', hash: '14666065…', status: 'Success' },
-  { time: '5:14 PM', type: 'Payment', hash: 'E89BC265…', status: 'Success' },
-  { time: '5:14 PM', type: 'OfferCreate', hash: 'ED8E78F9…', status: 'Success' },
+const FALLBACK = [
+  { time: '10:23 PM', type: 'OfferCreate', hash: '35A30FC4…', status: 'Success' },
 ];
 
 export async function GET() {
-  return NextResponse.json(recent);
+  const txs = await getTrading('transactions', FALLBACK);
+  return NextResponse.json(txs);
 }
 
 export async function POST(request: Request) {
   const body = await request.json();
-  if (Array.isArray(body)) recent = body;
+  if (Array.isArray(body)) await setTrading('transactions', body);
   return NextResponse.json({ ok: true });
 }
