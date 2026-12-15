@@ -8,27 +8,21 @@ export function TradingDeskPanel() {
   const [signLink, setSignLink] = useState<{ url: string; label: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [showData, setShowData] = useState(true);
-
-  // Placeholder data — will be replaced by live bot/ledger feed
-  const positions = [
-    { token: 'XAH', amount: '1,443.03', entry: '56.2 XRP', current: '~50.0 XRP', pnl: '-11%' },
-    { token: 'RLUSD', amount: '3.90', entry: '1.3225', current: '~1.33', pnl: '+1%' },
-  ];
-
-  const recentTx = [
-    { time: '5:14 PM', type: 'Buy', detail: '18.90 RLUSD for 25 XRP', status: 'Filled' },
-    { time: '4:39 PM', type: 'Payment', detail: '15 RLUSD out (failed)', status: 'Failed' },
-  ];
+  const [live, setLive] = useState<any>(null);
 
   useEffect(() => {
     const load = async () => {
       try {
-        const link = await fetch('/api/v1/trading/latest-sign').then(r => r.json());
-        if (link?.url) setSignLink(link);
+        const [linkRes, liveRes] = await Promise.all([
+          fetch('/api/v1/trading/latest-sign').then(r => r.json()).catch(() => null),
+          fetch('/api/v1/trading/live').then(r => r.json()).catch(() => null),
+        ]);
+        if (linkRes?.url) setSignLink(linkRes);
+        if (liveRes && !liveRes.error) setLive(liveRes);
       } catch {}
     };
     load();
-    const id = setInterval(load, 10000);
+    const id = setInterval(load, 15000);
     return () => clearInterval(id);
   }, []);
 
@@ -66,7 +60,9 @@ export function TradingDeskPanel() {
           <div>
             <p className="text-sm text-zinc-300">Trading wallet</p>
             <p className="mono text-dcp-cyan text-sm">rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71</p>
-            <p className="text-sm text-zinc-300 mt-1">Goal: 100 XRP</p>
+            <p className="text-sm text-zinc-300 mt-1">
+              Balance: {live?.xrpBalance ?? '…'} XRP · Goal: 100 XRP
+            </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button onClick={toggleAuto} disabled={loading} className="btn btn-primary">
@@ -98,49 +94,57 @@ export function TradingDeskPanel() {
           <p className="text-sm text-zinc-400 mb-6">No active sign request. The bot will post one here when a trade is ready.</p>
         )}
 
-        {showData && (
+        {showData && live && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-4">
             <div className="bg-black/30 rounded-lg p-4">
               <h3 className="font-semibold text-dcp-cyan mb-3">Open Positions</h3>
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-zinc-400 text-left">
-                    <th>Token</th><th>Amount</th><th>Entry</th><th>Current</th><th>P&L</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {positions.map(p => (
-                    <tr key={p.token} className="border-t border-zinc-800">
-                      <td className="py-2">{p.token}</td>
-                      <td>{p.amount}</td>
-                      <td>{p.entry}</td>
-                      <td>{p.current}</td>
-                      <td className={p.pnl.startsWith('+') ? 'text-green-400' : 'text-red-400'}>{p.pnl}</td>
+              {live.positions?.length ? (
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-zinc-400 text-left">
+                      <th>Token</th><th>Amount</th><th>Issuer</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {live.positions.map((p: any, i: number) => (
+                      <tr key={i} className="border-t border-zinc-800">
+                        <td className="py-2">{p.token}</td>
+                        <td>{p.amount}</td>
+                        <td className="text-xs mono">{p.issuer.slice(0, 8)}…</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <p className="text-sm text-zinc-500">No token positions</p>
+              )}
             </div>
 
             <div className="bg-black/30 rounded-lg p-4">
               <h3 className="font-semibold text-dcp-cyan mb-3">Recent Transactions</h3>
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-zinc-400 text-left">
-                    <th>Time</th><th>Type</th><th>Detail</th><th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {recentTx.map((t, i) => (
-                    <tr key={i} className="border-t border-zinc-800">
-                      <td className="py-2">{t.time}</td>
-                      <td>{t.type}</td>
-                      <td className="text-xs">{t.detail}</td>
-                      <td className={t.status === 'Filled' ? 'text-green-400' : 'text-red-400'}>{t.status}</td>
+              {live.recentTx?.length ? (
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-zinc-400 text-left">
+                      <th>Time</th><th>Type</th><th>Hash</th><th>Status</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {live.recentTx.map((t: any, i: number) => (
+                      <tr key={i} className="border-t border-zinc-800">
+                        <td className="py-2 text-xs">{t.time}</td>
+                        <td>{t.type}</td>
+                        <td className="text-xs mono">{t.hash}</td>
+                        <td className={t.status === 'tesSUCCESS' ? 'text-green-400' : 'text-red-400'}>
+                          {t.status === 'tesSUCCESS' ? 'Success' : t.status}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <p className="text-sm text-zinc-500">No recent transactions</p>
+              )}
             </div>
           </div>
         )}
