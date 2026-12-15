@@ -20,6 +20,7 @@ interface AppHeaderProps {
 export function AppHeader({ subtitle = 'MERCHANT DASHBOARD', active = 'dashboard' }: AppHeaderProps) {
   const router = useRouter();
   const [merchantName, setMerchantName] = useState<string | null>(null);
+  const isAdmin = active === 'admin';
 
   useEffect(() => {
     setMerchantName(getStoredMerchantName());
@@ -27,7 +28,7 @@ export function AppHeader({ subtitle = 'MERCHANT DASHBOARD', active = 'dashboard
 
   function signOut() {
     clearSession();
-    router.push('/login');
+    router.push(isAdmin ? '/admin/login' : '/login');
   }
 
   const linkClass = (key: AppHeaderProps['active']) =>
@@ -38,7 +39,7 @@ export function AppHeader({ subtitle = 'MERCHANT DASHBOARD', active = 'dashboard
   return (
     <header className="dcp-header sticky top-0 z-50">
       <div className="max-w-7xl mx-auto px-6 h-[4.5rem] flex items-center justify-between">
-        <Link href="/dashboard" className="flex items-center gap-4 hover:opacity-90 transition-opacity">
+        <Link href={isAdmin ? '/admin' : '/dashboard'} className="flex items-center gap-4 hover:opacity-90 transition-opacity">
           <Image
             src="/brand/dcp-icon.png"
             alt="Direct Connect Pay"
@@ -58,21 +59,19 @@ export function AppHeader({ subtitle = 'MERCHANT DASHBOARD', active = 'dashboard
             />
             <div className="text-[11px] text-dcp-teal font-medium tracking-widest -mt-0.5">
               {subtitle}
-              {merchantName ? ` · ${merchantName}` : ''}
+              {merchantName && !isAdmin ? ` · ${merchantName}` : ''}
             </div>
           </div>
         </Link>
 
         <div className="flex items-center gap-4 text-sm">
-          <Link href="/dashboard" className={linkClass('dashboard')}>
-            Invoices
-          </Link>
-          <Link href="/settings" className={linkClass('settings')}>
-            Settings
-          </Link>
-          <Link href="/admin" className={linkClass('admin')}>
-            Admin
-          </Link>
+          {!isAdmin && (
+            <>
+              <Link href="/dashboard" className={linkClass('dashboard')}>Invoices</Link>
+              <Link href="/settings" className={linkClass('settings')}>Settings</Link>
+            </>
+          )}
+          <Link href="/admin" className={linkClass('admin')}>Admin</Link>
           {API_ORIGIN ? (
             <a
               href={`${API_ORIGIN}/docs`}
