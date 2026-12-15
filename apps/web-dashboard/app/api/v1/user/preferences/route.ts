@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
-import { getTrading, setTrading } from '@/lib/tradingStore';
+import { prisma } from '@/lib/prisma';
+
+const DEFAULT_EMAIL = 'Cortlandblackstone@gmail.com';
 
 const DEFAULT_PREFS = {
-  email: 'Cortlandblackstone@gmail.com',
   notificationsEnabled: false,
   soundEnabled: true,
   riskLevel: 3,
@@ -18,17 +19,53 @@ function isAdmin(request: Request) {
   return auth === 'Bearer temp-admin-token' || adminKey === process.env.NEXT_PUBLIC_ADMIN_API_KEY;
 }
 
+async function getOrCreateUser(email: string) {
+  let user = await prisma.user.findUnique({ where: { email }, include: { preferences: true } });
+  if (!user) {
+    user = await prisma.user.create({
+      data: {
+        email,
+        passwordHash: 'temp', // replace with real hash later
+        preferences: { create: DEFAULT_PREFS },
+      },
+      include: { preferences: true },
+    });
+  } else if (!user.preferences) {
+    await prisma.userPreference.create({ data: { userId: user.id, ...DEFAULT_PREFS } });
+    user = await prisma.user.findUnique({ where: { email }, include: { preferences: true } });
+  }
+  return user!;
+}
+
 export async function GET(request: Request) {
   if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const prefs = await getTrading('user-prefs', DEFAULT_PREFS);
-  return NextResponse.json(prefs);
+  try {
+    const user = await getOrCreateUser(DEFAULT_EMAIL);
+    return NextResponse.json({ email: user.email, ...user.preferences });
+  } catch (e: any) {
+    return NextResponse.json({ error: e.message || 'prefs failed' }, { status: 500 });
+  }
 }
 
 export async function POST(request: Request) {
   if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const body = await request.json();
-  const current = await getTrading('user-prefs', DEFAULT_PREFS);
-  const next = { ...current, ...body };
-  await setTrading('user-prefs', next);
-  return NextResponse.json(next);
+  try {
+    const body = await request.json();
+    const user = await getOrCreateUser(DEFAULT_EMAIL);
+    const prefs = await prisma.userPreference.update({
+      where: { userId: user.id },
+      data: {
+        notificationsEnabled: body.notificationsEnabled ?? undefined,
+        soundEnabled: body.soundEnabled ?? undefined,
+        riskLevel: body.riskLevel ?? undefined,
+        goalXrp: body.goalXrp ?? undefined,
+        dailyLossLimitXrp: body.dailyLossLimitXrp ?? undefined,
+        intervalMin: body.intervalMin ?? undefined,
+        tradingWallet: body.tradingWallet ?? undefined,
+      },
+    });
+    return NextResponse.json({ email: user.email, ...prefs });
+  } catch (e: any) {
+    return NextResponse.json({ error: e.message || 'prefs failed' }, { status: 500 });
+  }
 }
