@@ -19,7 +19,11 @@ export function TradingDeskPanel() {
   const [positions, setPositions] = useState<any[]>([]);
   const [recentTx, setRecentTx] = useState<any[]>([]);
   const [scanReasons, setScanReasons] = useState<any[]>([]);
-  const [pnlHistory, setPnlHistory] = useState<number[]>([-6.13, -6.1, -6.05, -6.0, 0.04]);
+  const [pnlHistory] = useState<number[]>([-6.13, -6.1, -6.05, -6.0, 0.04]);
+  const [allowList, setAllowList] = useState<string[]>(['RLUSD']);
+  const [blockList, setBlockList] = useState<string[]>([]);
+  const [events, setEvents] = useState<string[]>(['Panel loaded', 'Goal set to +20 XRP']);
+  const [expirySec, setExpirySec] = useState<number | null>(null);
 
   const riskLabels = ['', 'Preserve', 'Low', 'Balanced', 'High', 'Aggressive'];
 
@@ -31,7 +35,13 @@ export function TradingDeskPanel() {
       setStatus(s);
 
       const link = await fetch('/api/v1/trading/latest-sign').then(r => r.json()).catch(() => null);
-      if (link?.url) setSignLink(link);
+      if (link?.url) {
+        setSignLink(link);
+        if (link.expires) {
+          const sec = Math.max(0, Math.floor((new Date(link.expires).getTime() - Date.now()) / 1000));
+          setExpirySec(sec);
+        }
+      }
 
       const pos = await fetch('/api/v1/trading/positions').then(r => r.json()).catch(() => []);
       setPositions(Array.isArray(pos) ? pos : []);
@@ -44,7 +54,8 @@ export function TradingDeskPanel() {
     };
     load();
     const id = setInterval(load, 8000);
-    return () => clearInterval(id);
+    const tick = setInterval(() => setExpirySec(s => s != null && s > 0 ? s - 1 : s), 1000);
+    return () => { clearInterval(id); clearInterval(tick); };
   }, []);
 
   const postControl = async (action: string, value: any) => {
@@ -53,6 +64,7 @@ export function TradingDeskPanel() {
       headers: { 'Content-Type': 'application/json', 'x-admin-key': process.env.NEXT_PUBLIC_ADMIN_API_KEY || '' },
       body: JSON.stringify({ action, value }),
     });
+    setEvents(e => [`${action}: ${JSON.stringify(value)}`, ...e].slice(0, 20));
   };
 
   const copyWallet = () => {
@@ -94,10 +106,9 @@ export function TradingDeskPanel() {
         </div>
         <div className="mt-2 flex items-end h-8 gap-0.5">
           {pnlHistory.map((v, i) => (
-            <div key={i} className="bg-dcp-cyan/70 flex-1" style={{ height: `${Math.max(4, Math.abs(v) * 4)}px` }} title={v.toFixed(2)} />
+            <div key={i} className="bg-dcp-cyan/70 flex-1" style={{ height: `${Math.max(4, Math.abs(v) * 4)}px` }} />
           ))}
         </div>
-        <p className="text-xs text-zinc-500">P&L sparkline (last points)</p>
       </div>
 
       {/* Risk + daily loss */}
@@ -115,7 +126,7 @@ export function TradingDeskPanel() {
         </div>
       </div>
 
-      {/* Interval + modes */}
+      {/* Interval */}
       <div className="mb-4 flex items-center gap-3">
         <label className="text-sm text-zinc-300">Scan interval:</label>
         <select value={intervalMin}
@@ -128,6 +139,13 @@ export function TradingDeskPanel() {
         </select>
       </div>
 
+      {/* Allow / Block list */}
+      <div className="mb-4 text-sm">
+        <span className="text-zinc-400">Allow list:</span> {allowList.join(', ') || 'none'}
+        <span className="text-zinc-400 ml-4">Block list:</span> {blockList.join(', ') || 'none'}
+        <button onClick={() => postControl('cleanup_trustlines', true)} className="ml-4 text-xs text-dcp-cyan underline">Remove empty trust lines</button>
+      </div>
+
       <div className="flex flex-wrap gap-3 mb-4">
         <button onClick={() => { setMode('auto'); postControl('mode', 'auto'); }} className={`btn ${mode==='auto'?'btn-primary':'btn-secondary'}`}>Auto</button>
         <button onClick={() => { setMode('exits'); postControl('mode', 'exits'); }} className={`btn ${mode==='exits'?'btn-primary':'btn-secondary'}`}>Exits only</button>
@@ -137,9 +155,11 @@ export function TradingDeskPanel() {
         <button onClick={() => setShowData(!showData)} className="btn btn-secondary text-sm">{showData ? 'Hide Data' : 'Show Data'}</button>
       </div>
 
+      {/* Sign link + expiry countdown */}
       {signLink?.url ? (
         <div className="mt-2 mb-6 p-4 border border-dcp-teal rounded">
           <p className="text-sm font-medium text-dcp-cyan mb-2">{signLink.label || 'Sign in Xaman'}</p>
+          {expirySec != null && <p className="text-xs text-zinc-400 mb-2">Expires in {Math.floor(expirySec/60)}:{String(expirySec%60).padStart(2,'0')}</p>}
           <a href={signLink.url} target="_blank" rel="noopener" className="btn btn-primary text-sm">Open in Xaman</a>
           {signLink.qr && <img src={signLink.qr} alt="QR" className="w-40 h-40 mt-3 border border-zinc-700 rounded" />}
         </div>
@@ -149,21 +169,17 @@ export function TradingDeskPanel() {
 
       {showData && (
         <>
-          {/* 1. Last-scan reasons */}
           <div className="mb-6">
             <h3 className="text-dcp-cyan font-medium mb-2">Last Scan Reasons</h3>
             {scanReasons.length === 0 ? <p className="text-sm text-zinc-500">No scan data yet</p> : (
               <ul className="text-sm text-zinc-300 space-y-1">
                 {scanReasons.map((r, i) => (
-                  <li key={i} className={r.passed ? 'text-green-400' : 'text-zinc-400'}>
-                    {r.token}: {r.reason}
-                  </li>
+                  <li key={i} className={r.passed ? 'text-green-400' : 'text-zinc-400'}>{r.token}: {r.reason}</li>
                 ))}
               </ul>
             )}
           </div>
 
-          {/* Holdings with per-position actions */}
           <div className="mb-6">
             <h3 className="text-dcp-cyan font-medium mb-2">Wallet Holdings (all tokens)</h3>
             <table className="w-full text-sm text-zinc-300">
@@ -187,7 +203,7 @@ export function TradingDeskPanel() {
             </table>
           </div>
 
-          <div>
+          <div className="mb-6">
             <h3 className="text-dcp-cyan font-medium mb-2">Recent Transactions</h3>
             <table className="w-full text-sm text-zinc-300">
               <thead><tr className="border-b border-zinc-700"><th className="text-left py-1">Time</th><th className="text-left py-1">Type</th><th className="text-left py-1">Status</th></tr></thead>
@@ -197,6 +213,14 @@ export function TradingDeskPanel() {
                 ))}
               </tbody>
             </table>
+          </div>
+
+          {/* Event log */}
+          <div>
+            <h3 className="text-dcp-cyan font-medium mb-2">Event Log</h3>
+            <ul className="text-xs text-zinc-400 space-y-0.5 max-h-32 overflow-y-auto">
+              {events.map((ev, i) => <li key={i}>{ev}</li>)}
+            </ul>
           </div>
         </>
       )}
