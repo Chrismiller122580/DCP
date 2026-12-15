@@ -92,7 +92,15 @@ export function AppHeader({ subtitle = 'MERCHANT DASHBOARD', active = 'dashboard
               <Link href="/settings" className={linkClass('settings')}>Settings</Link>
             </>
           )}
-          <Link href="/admin" className={linkClass('admin')}>Admin</Link>
+          {isAdmin && (
+            <>
+              <Link href="/admin" className={linkClass('admin')}>Desk</Link>
+              <Link href="/admin/settings" className="text-dcp-teal hover:text-dcp-cyan transition-colors font-medium">Settings</Link>
+              <Link href="/admin/users" className="text-dcp-teal hover:text-dcp-cyan transition-colors font-medium">Users</Link>
+              <Link href="/admin/data" className="text-dcp-teal hover:text-dcp-cyan transition-colors font-medium">Data</Link>
+            </>
+          )}
+          {!isAdmin && <Link href="/admin" className={linkClass('admin')}>Admin</Link>}
           {API_ORIGIN ? (
             <a
               href={`${API_ORIGIN}/docs`}
@@ -117,18 +125,23 @@ export function AppHeader({ subtitle = 'MERCHANT DASHBOARD', active = 'dashboard
             {profileOpen && (
               <div className="absolute right-0 mt-2 w-64 bg-black/90 border border-cyan-900/50 rounded-xl p-3 text-xs text-cyan-100 shadow-xl z-50">
                 <div className="font-medium text-cyan-300 mb-2">{profile?.email || 'Cortlandblackstone@gmail.com'}</div>
-                <div className="space-y-1 text-cyan-200/70">
+                <div className="space-y-1 text-cyan-200/70 mb-3">
                   <div>Role: admin</div>
                   <div>Notifications: {profile?.notificationsEnabled ? 'On' : 'Off'}</div>
                   <div>Goal: +{profile?.goalXrp ?? 20} XRP</div>
                   <div>Risk: {profile?.riskLevel ?? 3}</div>
-                  <div>Daily limit: {profile?.dailyLossLimitXrp ?? 8} XRP</div>
-                  <div>Interval: {profile?.intervalMin ?? 30}m</div>
                 </div>
+                {isAdmin && (
+                  <div className="border-t border-cyan-900/40 pt-2 mb-2 space-y-1">
+                    <Link href="/admin/settings" className="block text-cyan-300 hover:text-cyan-100" onClick={() => setProfileOpen(false)}>Settings</Link>
+                    <Link href="/admin/users" className="block text-cyan-300 hover:text-cyan-100" onClick={() => setProfileOpen(false)}>Users</Link>
+                    <Link href="/admin/data" className="block text-cyan-300 hover:text-cyan-100" onClick={() => setProfileOpen(false)}>App Data</Link>
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={signOut}
-                  className="mt-3 w-full text-left text-zinc-400 hover:text-zinc-200"
+                  className="w-full text-left text-zinc-400 hover:text-zinc-200"
                 >
                   Sign out
                 </button>
