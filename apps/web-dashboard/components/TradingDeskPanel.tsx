@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 
 const WALLET = 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71';
 
@@ -23,6 +23,8 @@ export function TradingDeskPanel() {
   const [blockList] = useState<string[]>([]);
   const [events, setEvents] = useState<string[]>(['Panel loaded']);
   const [expirySec, setExpirySec] = useState<number | null>(null);
+  const [notifEnabled, setNotifEnabled] = useState(false);
+  const lastSignUrl = useRef<string | null>(null);
 
   const [open, setOpen] = useState({
     controls: true,
@@ -34,6 +36,36 @@ export function TradingDeskPanel() {
 
   const riskLabels = ['', 'Preserve', 'Low', 'Balanced', 'High', 'Aggressive'];
 
+  const playChime = () => {
+    try {
+      const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.frequency.value = 880;
+      gain.gain.setValueAtTime(0.15, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.4);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.4);
+    } catch {}
+  };
+
+  const notify = (title: string, body: string) => {
+    playChime();
+    if (notifEnabled && 'Notification' in window && Notification.permission === 'granted') {
+      new Notification(title, { body, icon: '/brand/cropped-dcp-icon-192x192.png' });
+    }
+  };
+
+  const enableNotifs = async () => {
+    if ('Notification' in window) {
+      const perm = await Notification.requestPermission();
+      setNotifEnabled(perm === 'granted');
+      if (perm === 'granted') notify('DCP Trading Desk', 'Notifications enabled');
+    }
+  };
+
   useEffect(() => {
     const load = async () => {
       const s = await fetch('/api/v1/trading/status', {
@@ -42,9 +74,13 @@ export function TradingDeskPanel() {
       setStatus(s);
 
       const link = await fetch('/api/v1/trading/latest-sign').then(r => r.json()).catch(() => null);
-      if (link?.url) {
+      if (link?.url && link.url !== lastSignUrl.current) {
+        lastSignUrl.current = link.url;
         setSignLink(link);
+        notify('New sign request', link.label || 'Tap to open in Xaman');
         if (link.expires) setExpirySec(Math.max(0, Math.floor((new Date(link.expires).getTime() - Date.now()) / 1000)));
+      } else if (link?.url) {
+        setSignLink(link);
       }
 
       const pos = await fetch('/api/v1/trading/positions').then(r => r.json()).catch(() => []);
@@ -57,10 +93,10 @@ export function TradingDeskPanel() {
       setScanReasons(Array.isArray(reasons) ? reasons : []);
     };
     load();
-    const id = setInterval(load, 10000);
+    const id = setInterval(load, 8000);
     const tick = setInterval(() => setExpirySec(s => s != null && s > 0 ? s - 1 : s), 1000);
     return () => { clearInterval(id); clearInterval(tick); };
-  }, []);
+  }, [notifEnabled]);
 
   const postControl = async (action: string, value: any) => {
     await fetch('/api/v1/trading/prepare', {
@@ -98,7 +134,12 @@ export function TradingDeskPanel() {
 
   return (
     <div className="card p-5 mb-8">
-      <h2 className="font-semibold text-dcp-cyan mb-3">XRP Trading Desk</h2>
+      <div className="flex items-center justify-between mb-3">
+        <h2 className="font-semibold text-dcp-cyan">XRP Trading Desk</h2>
+        <button onClick={enableNotifs} className="text-xs text-dcp-cyan underline">
+          {notifEnabled ? 'Notifications on' : 'Enable notifications'}
+        </button>
+      </div>
 
       <div className="flex items-center gap-2 mb-4 text-sm">
         <span className="text-zinc-400">Wallet:</span>
