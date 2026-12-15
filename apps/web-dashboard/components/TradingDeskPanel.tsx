@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 
+const GOAL_XRP = 100;
+
 export function TradingDeskPanel() {
   const [autoTrade, setAutoTrade] = useState(true);
   const [risk, setRisk] = useState<'high' | 'low'>('high');
@@ -11,6 +13,7 @@ export function TradingDeskPanel() {
   const [showData, setShowData] = useState(true);
   const [positions, setPositions] = useState<any[]>([]);
   const [recentTx, setRecentTx] = useState<any[]>([]);
+  const [balance, setBalance] = useState<number | null>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -18,6 +21,7 @@ export function TradingDeskPanel() {
         headers: { 'x-admin-key': process.env.NEXT_PUBLIC_ADMIN_API_KEY || '' },
       }).then(r => r.ok ? r.json() : null).catch(() => null);
       setStatus(s);
+      if (s?.balance) setBalance(Number(s.balance));
 
       const link = await fetch('/api/v1/trading/latest-sign').then(r => r.json()).catch(() => null);
       if (link?.url) setSignLink(link);
@@ -66,13 +70,32 @@ export function TradingDeskPanel() {
     }
   };
 
+  const remaining = balance != null ? Math.max(0, GOAL_XRP - balance) : null;
+  const progress = balance != null ? Math.min(100, (balance / GOAL_XRP) * 100) : 0;
+
   return (
     <div className="card p-6 mb-8">
       <h2 className="font-semibold text-dcp-cyan mb-4">XRP Trading Desk</h2>
       <p className="text-sm text-zinc-400 mb-1">Trading wallet: rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71</p>
-      <p className="text-sm text-zinc-400 mb-4">Goal: 100 XRP</p>
 
-      {/* Controls matching the mobile screenshot */}
+      {/* Goal progress */}
+      <div className="mb-4">
+        <p className="text-sm text-zinc-300">
+          Goal: {GOAL_XRP} XRP
+          {balance != null && (
+            <span className="ml-2 text-dcp-cyan">
+              · Current: {balance.toFixed(2)} XRP · Remaining: {remaining?.toFixed(2)} XRP
+            </span>
+          )}
+        </p>
+        <div className="mt-1 h-2 bg-zinc-800 rounded overflow-hidden">
+          <div
+            className="h-full bg-dcp-cyan transition-all"
+            style={{ width: `${progress}%` }}
+          />
+        </div>
+      </div>
+
       <div className="flex flex-wrap gap-3 mb-4">
         <button onClick={toggleAuto} className="btn btn-primary">Auto Trade: {autoTrade ? 'ON' : 'OFF'}</button>
         <button onClick={toggleRisk} className="btn btn-secondary">Risk: {risk.toUpperCase()}</button>
@@ -87,7 +110,6 @@ export function TradingDeskPanel() {
         </button>
       </div>
 
-      {/* Sign request area */}
       {signLink?.url ? (
         <div className="mt-2 mb-6 p-4 border border-dcp-teal rounded">
           <p className="text-sm font-medium text-dcp-cyan mb-2">{signLink.label || 'Sign in Xaman'}</p>
