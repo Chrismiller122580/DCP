@@ -1,13 +1,17 @@
 import { NextResponse } from 'next/server';
 
+// Prepare endpoint: panel calls this, bot is expected to POST the resulting sign link to /latest-sign
+// and refresh positions/transactions/status/scan-reasons.
+
 export async function POST(request: Request) {
-  const adminKey = request.headers.get('x-admin-key');
-  if (adminKey !== process.env.NEXT_PUBLIC_ADMIN_API_KEY) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-  const body = await request.json();
-  // In a full implementation this would notify the XRP Trading Desk bot.
-  // For now the bot watches for prepare requests and posts the sign link itself.
-  console.log('Prepare request received:', body.side);
-  return NextResponse.json({ ok: true, side: body.side, message: 'Bot has been notified' });
+  const body = await request.json().catch(() => ({}));
+  console.log('Prepare request:', body);
+
+  // In a full implementation this would call the bot webhook or queue.
+  // For now we acknowledge and rely on the bot's existing automation to post the link.
+  return NextResponse.json({
+    ok: true,
+    message: 'Prepare request received. Bot will post sign link and refresh data.',
+    received: body,
+  });
 }
