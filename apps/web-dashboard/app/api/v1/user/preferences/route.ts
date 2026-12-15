@@ -11,6 +11,8 @@ const DEFAULT_PREFS = {
   dailyLossLimitXrp: 8,
   intervalMin: 30,
   tradingWallet: 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71',
+  goalLocked: false,
+  riskLocked: false,
 };
 
 function isAdmin(request: Request) {
@@ -25,7 +27,7 @@ async function getOrCreateUser(email: string) {
     user = await prisma.user.create({
       data: {
         email,
-        passwordHash: 'temp', // replace with real hash later
+        passwordHash: 'temp',
         preferences: { create: DEFAULT_PREFS },
       },
       include: { preferences: true },
@@ -62,6 +64,8 @@ export async function POST(request: Request) {
         dailyLossLimitXrp: body.dailyLossLimitXrp ?? undefined,
         intervalMin: body.intervalMin ?? undefined,
         tradingWallet: body.tradingWallet ?? undefined,
+        goalLocked: body.goalLocked ?? undefined,
+        riskLocked: body.riskLocked ?? undefined,
       },
     });
     return NextResponse.json({ email: user.email, ...prefs });

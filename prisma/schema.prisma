@@ -101,6 +101,8 @@ model UserPreference {
   dailyLossLimitXrp     Float    @default(8)
   intervalMin           Int      @default(30)
   tradingWallet         String?
+  goalLocked            Boolean  @default(false)
+  riskLocked            Boolean  @default(false)
 
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
