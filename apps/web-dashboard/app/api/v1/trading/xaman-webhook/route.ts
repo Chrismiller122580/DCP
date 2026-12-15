@@ -1,19 +1,26 @@
 import { NextResponse } from 'next/server';
 
-// Xaman will POST here when a payload is signed, rejected, or expires.
-// Configure this URL in the Xaman developer console:
-// https://directconnectpay.com/api/v1/trading/xaman-webhook
+// In-memory for now; move to DB or bot vault in production
+let userToken: string | null = null;
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    console.log('Xaman webhook received:', JSON.stringify(body, null, 2));
+    console.log('Xaman webhook:', JSON.stringify(body, null, 2));
 
-    // Forward key info to the bot / update panel state as needed
-    // body typically contains: meta, payloadResponse, userToken, etc.
+    // Xaman sends userToken.user_token after first signed payload
+    const token = body?.userToken?.user_token || body?.payloadResponse?.application?.issued_user_token;
+    if (token) {
+      userToken = token;
+      console.log('Stored Xaman user_token for push');
+    }
 
-    return NextResponse.json({ received: true });
-  } catch (e) {
-    return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
+    return NextResponse.json({ received: true, hasToken: !!userToken });
+  } catch {
+    return NextResponse.json({ error: 'Invalid' }, { status: 400 });
   }
+}
+
+export async function GET() {
+  return NextResponse.json({ hasToken: !!userToken });
 }
