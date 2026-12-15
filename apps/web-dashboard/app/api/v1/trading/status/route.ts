@@ -1,5 +1,14 @@
 import { NextResponse } from 'next/server';
 
+let status = {
+  autoTrade: true,
+  risk: 'high',
+  tradingWallet: 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71',
+  balance: 30.60,
+  goal: 100,
+  note: 'Trading equity (not total wallet balance)',
+};
+
 function isAdmin(request: Request) {
   const auth = request.headers.get('authorization');
   const adminKey = request.headers.get('x-admin-key');
@@ -10,12 +19,14 @@ export async function GET(request: Request) {
   if (!isAdmin(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  return NextResponse.json({
-    autoTrade: true,
-    risk: 'high',
-    tradingWallet: 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71',
-    balance: 36.5, // temporary — bot will supply live value
-    goal: 100,
-    note: 'Live balance is tracked by the XRP Trading Desk bot',
-  });
+  return NextResponse.json(status);
+}
+
+export async function POST(request: Request) {
+  if (!isAdmin(request)) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  const body = await request.json();
+  status = { ...status, ...body };
+  return NextResponse.json({ ok: true });
 }
