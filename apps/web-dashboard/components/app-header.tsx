@@ -4,7 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { clearSession, getStoredMerchantName } from '@/lib/auth';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 
 const API_ORIGIN =
   process.env.NEXT_PUBLIC_API_ORIGIN ||
@@ -20,10 +20,29 @@ interface AppHeaderProps {
 export function AppHeader({ subtitle = 'MERCHANT DASHBOARD', active = 'dashboard' }: AppHeaderProps) {
   const router = useRouter();
   const [merchantName, setMerchantName] = useState<string | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profile, setProfile] = useState<any>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const isAdmin = active === 'admin';
 
   useEffect(() => {
     setMerchantName(getStoredMerchantName());
+    if (isAdmin) {
+      fetch('/api/v1/user/preferences', {
+        headers: { 'x-admin-key': process.env.NEXT_PUBLIC_ADMIN_API_KEY || '' },
+      })
+        .then(r => r.ok ? r.json() : null)
+        .then(setProfile)
+        .catch(() => {});
+    }
+  }, [isAdmin]);
+
+  useEffect(() => {
+    function onClick(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setProfileOpen(false);
+    }
+    document.addEventListener('mousedown', onClick);
+    return () => document.removeEventListener('mousedown', onClick);
   }, []);
 
   function signOut() {
@@ -35,6 +54,8 @@ export function AppHeader({ subtitle = 'MERCHANT DASHBOARD', active = 'dashboard
     key === active
       ? 'text-dcp-cyan font-medium'
       : 'text-dcp-teal hover:text-dcp-cyan transition-colors font-medium';
+
+  const displayName = profile?.email?.split('@')[0] || merchantName || 'Admin';
 
   return (
     <header className="dcp-header sticky top-0 z-50">
@@ -83,13 +104,37 @@ export function AppHeader({ subtitle = 'MERCHANT DASHBOARD', active = 'dashboard
             </a>
           ) : null}
           <div className="h-3 w-px bg-zinc-700 hidden sm:block" />
-          <button
-            type="button"
-            onClick={signOut}
-            className="text-xs text-zinc-400 hover:text-zinc-200 transition-colors"
-          >
-            Sign out
-          </button>
+
+          <div className="relative" ref={menuRef}>
+            <button
+              type="button"
+              onClick={() => setProfileOpen(o => !o)}
+              className="text-xs text-dcp-teal hover:text-dcp-cyan transition-colors flex items-center gap-1"
+            >
+              {displayName}
+              <span className="text-[10px]">{profileOpen ? '▲' : '▼'}</span>
+            </button>
+            {profileOpen && (
+              <div className="absolute right-0 mt-2 w-64 bg-black/90 border border-cyan-900/50 rounded-xl p-3 text-xs text-cyan-100 shadow-xl z-50">
+                <div className="font-medium text-cyan-300 mb-2">{profile?.email || 'Cortlandblackstone@gmail.com'}</div>
+                <div className="space-y-1 text-cyan-200/70">
+                  <div>Role: admin</div>
+                  <div>Notifications: {profile?.notificationsEnabled ? 'On' : 'Off'}</div>
+                  <div>Goal: +{profile?.goalXrp ?? 20} XRP</div>
+                  <div>Risk: {profile?.riskLevel ?? 3}</div>
+                  <div>Daily limit: {profile?.dailyLossLimitXrp ?? 8} XRP</div>
+                  <div>Interval: {profile?.intervalMin ?? 30}m</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={signOut}
+                  className="mt-3 w-full text-left text-zinc-400 hover:text-zinc-200"
+                >
+                  Sign out
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </header>
