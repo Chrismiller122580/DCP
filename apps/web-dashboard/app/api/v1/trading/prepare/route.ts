@@ -1,15 +1,14 @@
 import { NextResponse } from 'next/server';
-
-// Stores the latest prepare request so the bot can poll and act on it.
-let latest: any = null;
+import { getTrading, setTrading } from '@/lib/tradingStore';
 
 export async function POST(request: Request) {
   const body = await request.json().catch(() => ({}));
-  latest = { ...body, receivedAt: new Date().toISOString() };
-  console.log('Prepare stored:', latest);
-  return NextResponse.json({ ok: true, stored: latest });
+  const stored = { ...body, receivedAt: new Date().toISOString(), pending: true };
+  await setTrading('prepare-latest', stored);
+  return NextResponse.json({ ok: true, stored });
 }
 
 export async function GET() {
-  return NextResponse.json(latest || { pending: false });
+  const latest = await getTrading('prepare-latest', { pending: false });
+  return NextResponse.json(latest);
 }
