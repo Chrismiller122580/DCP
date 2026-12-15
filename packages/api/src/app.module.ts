@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { BullModule } from '@nestjs/bullmq';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
@@ -18,6 +20,26 @@ import { DevModule } from './dev/dev.module';
 
 @Module({
   imports: [
+    ConfigModule.forRoot({ isGlobal: true }),
+    BullModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => {
+        const raw =
+          config.get<string>('REDIS_PRIVATE_URL') ||
+          config.get<string>('REDIS_URL') ||
+          'redis://localhost:6379';
+        const u = new URL(raw);
+        return {
+          connection: {
+            host: u.hostname,
+            port: Number(u.port) || 6379,
+            username: u.username ? decodeURIComponent(u.username) : undefined,
+            password: u.password ? decodeURIComponent(u.password) : undefined,
+            maxRetriesPerRequest: null,
+          },
+        };
+      },
+    }),
     PrismaModule,
     AuthModule,
     MerchantsModule,
