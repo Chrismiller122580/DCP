@@ -14,6 +14,8 @@ export async function GET(request: Request) {
     autoTrade: true,
     risk: 'high',
     tradingWallet: 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71',
+    balance: 36.5, // temporary — bot will supply live value
+    goal: 100,
     note: 'Live balance is tracked by the XRP Trading Desk bot',
   });
 }
