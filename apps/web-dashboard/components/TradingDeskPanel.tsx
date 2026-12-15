@@ -72,6 +72,7 @@ export function TradingDeskPanel() {
       <p className="text-sm text-zinc-400 mb-1">Trading wallet: rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71</p>
       <p className="text-sm text-zinc-400 mb-4">Goal: 100 XRP</p>
 
+      {/* Controls matching the mobile screenshot */}
       <div className="flex flex-wrap gap-3 mb-4">
         <button onClick={toggleAuto} className="btn btn-primary">Auto Trade: {autoTrade ? 'ON' : 'OFF'}</button>
         <button onClick={toggleRisk} className="btn btn-secondary">Risk: {risk.toUpperCase()}</button>
@@ -86,14 +87,15 @@ export function TradingDeskPanel() {
         </button>
       </div>
 
+      {/* Sign request area */}
       {signLink?.url ? (
-        <div className="mt-4 p-4 border border-dcp-teal rounded mb-6">
+        <div className="mt-2 mb-6 p-4 border border-dcp-teal rounded">
           <p className="text-sm font-medium text-dcp-cyan mb-2">{signLink.label || 'Sign in Xaman'}</p>
           <a href={signLink.url} target="_blank" rel="noopener" className="btn btn-primary text-sm">Open in Xaman</a>
           <p className="text-xs text-zinc-500 mt-2 break-all">{signLink.url}</p>
         </div>
       ) : (
-        <p className="text-sm text-zinc-500 mt-4 mb-6">No active sign request. The bot will post one here when a trade is ready.</p>
+        <p className="text-sm text-zinc-500 mt-2 mb-6">No active sign request. The bot will post one here when a trade is ready.</p>
       )}
 
       {showData && (
@@ -109,11 +111,13 @@ export function TradingDeskPanel() {
                 </tr>
               </thead>
               <tbody>
-                {positions.map((p) => (
+                {positions.length === 0 ? (
+                  <tr><td colSpan={3} className="py-2 text-zinc-500">No open positions</td></tr>
+                ) : positions.map((p) => (
                   <tr key={p.token} className="border-b border-zinc-800">
                     <td className="py-1">{p.token}</td>
                     <td className="py-1">{p.amount}</td>
-                    <td className="py-1">{p.issuer?.slice(0, 10)}…</td>
+                    <td className="py-1">{p.issuer?.slice(0, 12)}…</td>
                   </tr>
                 ))}
               </tbody>
@@ -132,7 +136,9 @@ export function TradingDeskPanel() {
                 </tr>
               </thead>
               <tbody>
-                {recentTx.map((tx, i) => (
+                {recentTx.length === 0 ? (
+                  <tr><td colSpan={4} className="py-2 text-zinc-500">No recent transactions</td></tr>
+                ) : recentTx.map((tx, i) => (
                   <tr key={i} className="border-b border-zinc-800">
                     <td className="py-1">{tx.time}</td>
                     <td className="py-1">{tx.type}</td>
@@ -146,7 +152,12 @@ export function TradingDeskPanel() {
         </>
       )}
 
-      {status && <pre className="mt-4 text-xs text-zinc-400">{JSON.stringify(status, null, 2)}</pre>}
+      {status && (
+        <details className="mt-4">
+          <summary className="text-xs text-zinc-500 cursor-pointer">Status JSON</summary>
+          <pre className="mt-2 text-xs text-zinc-400">{JSON.stringify(status, null, 2)}</pre>
+        </details>
+      )}
     </div>
   );
 }
