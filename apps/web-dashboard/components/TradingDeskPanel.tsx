@@ -3,6 +3,21 @@
 import { useEffect, useState, useRef } from 'react';
 
 const WALLET = 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71';
+const PREF_KEY = 'dcp-trading-prefs';
+
+function loadPrefs() {
+  if (typeof window === 'undefined') return { notificationsEnabled: false };
+  try {
+    const raw = localStorage.getItem(PREF_KEY);
+    return raw ? JSON.parse(raw) : { notificationsEnabled: false };
+  } catch {
+    return { notificationsEnabled: false };
+  }
+}
+
+function savePrefs(p: any) {
+  try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch {}
+}
 
 export function TradingDeskPanel() {
   const [goal, setGoal] = useState(20);
@@ -34,6 +49,13 @@ export function TradingDeskPanel() {
 
   const riskLabels = ['', 'Preserve', 'Low', 'Balanced', 'High', 'Aggressive'];
 
+  useEffect(() => {
+    const p = loadPrefs();
+    if (p.notificationsEnabled && 'Notification' in window && Notification.permission === 'granted') {
+      setNotifEnabled(true);
+    }
+  }, []);
+
   const playChime = () => {
     try {
       const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
@@ -57,11 +79,19 @@ export function TradingDeskPanel() {
   };
 
   const enableNotifs = async () => {
-    if ('Notification' in window) {
-      const perm = await Notification.requestPermission();
-      setNotifEnabled(perm === 'granted');
-      if (perm === 'granted') notify('DCP Trading Desk', 'Notifications enabled');
-    }
+    if (!('Notification' in window)) return;
+    const perm = await Notification.requestPermission();
+    const enabled = perm === 'granted';
+    setNotifEnabled(enabled);
+    const p = { ...loadPrefs(), notificationsEnabled: enabled };
+    savePrefs(p);
+    // also try server prefs (best-effort)
+    fetch('/api/v1/user/preferences', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-admin-key': process.env.NEXT_PUBLIC_ADMIN_API_KEY || '' },
+      body: JSON.stringify({ notificationsEnabled: enabled }),
+    }).catch(() => {});
+    if (enabled) notify('DCP Trading Desk', 'Notifications enabled');
   };
 
   useEffect(() => {
@@ -109,7 +139,6 @@ export function TradingDeskPanel() {
     setTimeout(() => setCopied(false), 1500);
   };
 
-  // Fee-aware: use status.netPnlAfterFees if present, else subtract known fee
   const rawPnl = status?.netPnl ?? 0.02;
   const feeEstimate = status?.totalFees ?? 0.0416;
   const pnl = status?.netPnlAfterFees ?? (rawPnl - feeEstimate);
