@@ -13,7 +13,6 @@ export function TradingDeskPanel() {
   const [showData, setShowData] = useState(true);
   const [positions, setPositions] = useState<any[]>([]);
   const [recentTx, setRecentTx] = useState<any[]>([]);
-  const [balance, setBalance] = useState<number | null>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -21,7 +20,6 @@ export function TradingDeskPanel() {
         headers: { 'x-admin-key': process.env.NEXT_PUBLIC_ADMIN_API_KEY || '' },
       }).then(r => r.ok ? r.json() : null).catch(() => null);
       setStatus(s);
-      if (s?.balance) setBalance(Number(s.balance));
 
       const link = await fetch('/api/v1/trading/latest-sign').then(r => r.json()).catch(() => null);
       if (link?.url) setSignLink(link);
@@ -70,22 +68,19 @@ export function TradingDeskPanel() {
     }
   };
 
-  const remaining = balance != null ? Math.max(0, GOAL_XRP - balance) : null;
-  const progress = balance != null ? Math.min(100, (balance / GOAL_XRP) * 100) : 0;
+  const equity = status?.tradingEquity ?? status?.balance ?? 0;
+  const remaining = Math.max(0, GOAL_XRP - equity);
+  const progress = Math.min(100, (equity / GOAL_XRP) * 100);
 
   return (
     <div className="card p-6 mb-8">
       <h2 className="font-semibold text-dcp-cyan mb-4">XRP Trading Desk</h2>
       <p className="text-sm text-zinc-400 mb-1">Trading wallet: rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71</p>
 
-      <div className="mb-4">
-        <p className="text-sm text-zinc-300">
-          Goal: {GOAL_XRP} XRP
-          {balance != null && (
-            <span className="ml-2 text-dcp-cyan">
-              · Current: {balance.toFixed(2)} XRP · Remaining: {remaining?.toFixed(2)} XRP
-            </span>
-          )}
+      <div className="mb-4 text-sm text-zinc-300">
+        <p>Xaman balance: {status?.balance?.toFixed?.(2) ?? '—'} XRP (spendable {status?.spendable?.toFixed?.(2) ?? '—'})</p>
+        <p className="mt-1">
+          Goal: {GOAL_XRP} XRP trading equity · Current equity: {equity.toFixed(2)} XRP · Remaining: {remaining.toFixed(2)} XRP
         </p>
         <div className="mt-1 h-2 bg-zinc-800 rounded overflow-hidden">
           <div className="h-full bg-dcp-cyan transition-all" style={{ width: `${progress}%` }} />
@@ -127,7 +122,7 @@ export function TradingDeskPanel() {
       {showData && (
         <>
           <div className="mb-6">
-            <h3 className="text-dcp-cyan font-medium mb-2">Open Positions</h3>
+            <h3 className="text-dcp-cyan font-medium mb-2">Wallet Holdings</h3>
             <table className="w-full text-sm text-zinc-300">
               <thead>
                 <tr className="border-b border-zinc-700">
@@ -137,9 +132,12 @@ export function TradingDeskPanel() {
                 </tr>
               </thead>
               <tbody>
-                {positions.length === 0 ? (
-                  <tr><td colSpan={3} className="py-2 text-zinc-500">No open positions</td></tr>
-                ) : positions.map((p) => (
+                <tr className="border-b border-zinc-800">
+                  <td className="py-1">XRP</td>
+                  <td className="py-1">{status?.balance?.toFixed?.(2) ?? '—'}</td>
+                  <td className="py-1">—</td>
+                </tr>
+                {positions.map((p) => (
                   <tr key={p.token} className="border-b border-zinc-800">
                     <td className="py-1">{p.token}</td>
                     <td className="py-1">{p.amount}</td>
@@ -162,9 +160,7 @@ export function TradingDeskPanel() {
                 </tr>
               </thead>
               <tbody>
-                {recentTx.length === 0 ? (
-                  <tr><td colSpan={4} className="py-2 text-zinc-500">No recent transactions</td></tr>
-                ) : recentTx.map((tx, i) => (
+                {recentTx.map((tx, i) => (
                   <tr key={i} className="border-b border-zinc-800">
                     <td className="py-1">{tx.time}</td>
                     <td className="py-1">{tx.type}</td>

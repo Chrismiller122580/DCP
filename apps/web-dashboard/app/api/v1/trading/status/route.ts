@@ -4,9 +4,11 @@ let status = {
   autoTrade: true,
   risk: 'high',
   tradingWallet: 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71',
-  balance: 30.60,
+  balance: 1401.67,
+  spendable: 1400.07,
+  tradingEquity: 30.60,
   goal: 100,
-  note: 'Trading equity (not total wallet balance)',
+  note: 'Full Xaman wallet balance + trading equity',
 };
 
 function isAdmin(request: Request) {
