@@ -35,6 +35,7 @@ export function TradingDeskPanel() {
   const [scanReasons, setScanReasons] = useState<any[]>([]);
   const [showAllScans, setShowAllScans] = useState(false);
   const [events, setEvents] = useState<string[]>(['Panel loaded']);
+  const [lastAction, setLastAction] = useState<string>('');
   const [expirySec, setExpirySec] = useState<number | null>(null);
   const [notifEnabled, setNotifEnabled] = useState(false);
   const [goalLocked, setGoalLocked] = useState(false);
@@ -148,12 +149,15 @@ export function TradingDeskPanel() {
   }, [notifEnabled]);
 
   const postControl = async (action: string, value: any) => {
-    await fetch('/api/v1/trading/prepare', {
+    const res = await fetch('/api/v1/trading/prepare', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-admin-key': process.env.NEXT_PUBLIC_ADMIN_API_KEY || '' },
       body: JSON.stringify({ action, value }),
     });
-    setEvents(e => [`${new Date().toLocaleTimeString()} ${action}`, ...e].slice(0, 15));
+    const ok = res.ok;
+    const label = `${new Date().toLocaleTimeString()} ${action}${ok ? ' sent' : ' failed'}`;
+    setLastAction(label);
+    setEvents(e => [label, ...e].slice(0, 15));
   };
 
   const toggleLock = (which: 'goal' | 'risk') => {
@@ -254,6 +258,7 @@ export function TradingDeskPanel() {
             </select>
           </div>
 
+          {lastAction && <div className="text-xs text-cyan-300/70">{lastAction}</div>}
           <div className="flex flex-wrap gap-2">
             <button onClick={() => { setMode('auto'); postControl('mode', 'auto'); }} className={mode==='auto'?btn:btnSecondary} disabled={pausedByRisk}>Auto</button>
             <button onClick={() => { setMode('exits'); postControl('mode', 'exits'); }} className={mode==='exits'?btn:btnSecondary}>Exits only</button>
