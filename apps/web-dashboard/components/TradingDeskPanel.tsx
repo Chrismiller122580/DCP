@@ -150,7 +150,7 @@ export function TradingDeskPanel() {
     return () => { clearInterval(id); clearInterval(tick); };
   }, [notifEnabled]);
 
-  const postControl = async (action: string, value: any) => {
+  const postControl = async (action: string, value: any, extra?: Record<string, any>) => {
     const res = await fetch('/api/v1/trading/prepare', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'authorization': 'Bearer ' + (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || '' : '') },
