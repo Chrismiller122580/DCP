@@ -280,7 +280,7 @@ export function TradingDeskPanel() {
               <button onClick={() => toggleLock('floor')} className="text-xs text-cyan-300 whitespace-nowrap">{floorLocked ? '🔒 Locked' : '🔓 Lock'}</button>
               <span className="text-cyan-200/50">0% keeps all. 100% sweeps all above the floor.</span>
             </div>
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
               <span>Daily loss limit</span>
               <input type="number" value={dailyLossLimit} onChange={(e) => { const v = Number(e.target.value); setDailyLossLimit(v); postControl('daily_loss_limit', v); saveToServer({ dailyLossLimitXrp: v }); }}
                 className="w-14 bg-black/40 border border-cyan-800 rounded px-1 py-1 text-white" />
@@ -325,28 +325,29 @@ export function TradingDeskPanel() {
       </Section>
 
       <Section id="holdings" title="Wallet Holdings">
-        <div className="text-xs text-cyan-200/70 mb-2">Total about {totalValue ? totalValue.toFixed(2) : '—'} XRP · P&L {pnl.toFixed(2)} after fees</div>
-        <table className="w-full text-xs text-cyan-100/80">
-          <thead><tr className="border-b border-cyan-900"><th className="text-left py-1.5">Token</th><th className="text-left py-1.5">Amount</th><th className="text-left py-1.5">Value</th><th className="text-left py-1.5">P&L</th><th className="text-left py-1.5">Actions</th></tr></thead>
-          <tbody>
-            {allTokens.map((p) => (
-              <tr key={p.token} className="border-b border-cyan-950">
-                <td className="py-1.5">{p.token}</td>
-                <td className="py-1.5">{p.amount}</td>
-                <td className="py-1.5">{p.valueXrp}</td>
-                <td className="py-1.5">{p.pnl}</td>
-                <td className="py-1.5">
-                  {p.token !== 'XRP' && Number(p.amount) > 0 && (
-                    <>
-                      <button onClick={() => postControl('sell_now', p.token)} className="text-red-400 mr-2">Sell</button>
-                      <button onClick={() => postControl('move_stop_be', p.token)} className="text-cyan-400">BE</button>
-                    </>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="text-xs text-cyan-200/70 mb-2">Total {totalValue ? totalValue.toFixed(2) : '—'} XRP · P&L {pnl.toFixed(2)}</div>
+        <div className="space-y-2">
+          {allTokens.map((p) => (
+            <div key={p.token} className="rounded-xl border border-cyan-950 px-3 py-2 text-xs">
+              <div className="flex justify-between">
+                <span className="text-cyan-200">{p.token}</span>
+                <span>{p.amount}</span>
+              </div>
+              {(p.valueXrp || p.pnl) && (
+                <div className="flex justify-between text-cyan-200/60 mt-1">
+                  <span>{p.valueXrp}</span>
+                  <span>{p.pnl}</span>
+                </div>
+              )}
+              {p.token !== 'XRP' && Number(p.amount) > 0 && (
+                <div className="mt-1">
+                  <button onClick={() => postControl('sell_now', p.token)} className="text-red-400 mr-3">Sell</button>
+                  <button onClick={() => postControl('move_stop_be', p.token)} className="text-cyan-400">BE</button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
       </Section>
 
       <Section id="tx" title="Recent Transactions">
