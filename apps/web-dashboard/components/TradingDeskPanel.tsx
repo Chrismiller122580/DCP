@@ -233,6 +233,11 @@ export function TradingDeskPanel() {
         <button onClick={copyWallet} className="text-xs text-cyan-400">{copied ? 'Copied' : 'Copy'}</button>
       </div>
 
+      <div className={`rounded-2xl px-4 py-4 mb-3 text-center border ${mode === 'auto' ? 'bg-cyan-500/20 border-cyan-400' : mode === 'exits' ? 'bg-teal-700/30 border-teal-400' : 'bg-slate-700/40 border-slate-500'}`}>
+        <div className="text-xs tracking-widest text-cyan-200/70">TRADING MODE</div>
+        <div className="text-3xl font-semibold mt-1">{mode === 'auto' ? 'AUTO' : mode === 'exits' ? 'EXITS ONLY' : 'PAUSED'}</div>
+        {pausedByRisk && <div className="text-xs text-red-300 mt-1">Paused by daily loss</div>}
+      </div>
       <Section id="controls" title="Controls">
         <div className="flex justify-end mb-2">
           <button onClick={toggleControls} className="text-xs text-cyan-300">{controlsLocked ? '🔒 Controls locked' : '🔓 Lock controls'}</button>
