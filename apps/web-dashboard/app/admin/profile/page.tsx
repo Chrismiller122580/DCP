@@ -93,6 +93,17 @@ export default function AdminProfilePage() {
             <div className="text-xs text-cyan-200/50">No key yet</div>
           )}
           <div className="flex gap-2">
+            <button type="button" onClick={async () => {
+              setKeyMsg(''); setKeyErr('');
+              const res = await fetch('/api/v1/trading/signer/setup', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token() },
+                body: JSON.stringify({ action: 'authorize' }),
+              });
+              const data = await res.json();
+              if (!res.ok) { setKeyErr(data.error || 'Failed'); return; }
+              setKeyMsg('Key authorized. Auto mode can sign inside the rules.');
+            }} className="rounded-full px-4 py-2 text-sm font-medium bg-gradient-to-r from-cyan-500 to-teal-400 text-white">Authorize key</button>
             <button type="button" onClick={generateKey} disabled={generating}
               className="rounded-full px-4 py-2 text-sm font-medium bg-gradient-to-r from-cyan-500 to-teal-400 text-white disabled:opacity-50">
               {generating ? 'Generating…' : 'Generate key'}
