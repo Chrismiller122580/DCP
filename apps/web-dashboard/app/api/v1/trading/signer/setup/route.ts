@@ -10,8 +10,8 @@ function isAdmin(request: Request) {
 
 export async function GET(request: Request) {
   if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const publicKey = await loadPublicKey();
-  return NextResponse.json({ hasKey: !!publicKey, publicKey });
+  const { address, publicKey } = await loadPublicKey();
+  return NextResponse.json({ hasKey: !!address, address, publicKey });
 }
 
 export async function POST(request: Request) {
@@ -24,11 +24,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'SIGNER_KEK is not set on the server' }, { status: 500 });
   }
   try {
-    const { publicKey } = await generateEnvelope();
+    const { address, publicKey } = await generateEnvelope();
     return NextResponse.json({
       ok: true,
+      address,
       publicKey,
-      note: 'Key generated and encrypted. Set this as the RegularKey on the trading wallet in Xaman, then mark keyAuthorized.',
+      note: 'Set this address as the RegularKey on the trading wallet in Xaman.',
     });
   } catch (e: any) {
     return NextResponse.json({ error: e.message || 'setup failed' }, { status: 500 });
