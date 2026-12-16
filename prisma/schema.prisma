@@ -92,6 +92,10 @@ model UserPreference {
   tradingWallet         String?
   goalLocked            Boolean  @default(false)
   riskLocked            Boolean  @default(false)
+  sweepPct              Int      @default(50)
+  floorXrp              Float    @default(1000)
+  sweepLocked           Boolean  @default(false)
+  floorLocked           Boolean  @default(false)
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 }

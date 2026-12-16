@@ -12,6 +12,10 @@ const DEFAULT_PREFS = {
   intervalMin: 30,
   tradingWallet: 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71',
   goalLocked: false,
+  sweepPct: 50,
+  floorXrp: 1000,
+  sweepLocked: false,
+  floorLocked: false,
   riskLocked: false,
 };
 
@@ -65,6 +69,10 @@ export async function POST(request: Request) {
         intervalMin: body.intervalMin ?? undefined,
         tradingWallet: body.tradingWallet ?? undefined,
         goalLocked: body.goalLocked ?? undefined,
+        sweepPct: body.sweepPct ?? undefined,
+        floorXrp: body.floorXrp ?? undefined,
+        sweepLocked: body.sweepLocked ?? undefined,
+        floorLocked: body.floorLocked ?? undefined,
         riskLocked: body.riskLocked ?? undefined,
       },
     });
