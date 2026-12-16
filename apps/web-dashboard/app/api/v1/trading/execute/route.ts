@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
+import { Client, Wallet } from 'xrpl';
 import { getTrading } from '@/lib/tradingStore';
-import { validate, rejectPayment, type SignRequest } from '@/lib/signer/rules';
+import { validate, rejectPayment, TRADING_WALLET, type SignRequest } from '@/lib/signer/rules';
+import { decryptSeed, type KeyEnvelope } from '@/lib/signer/key';
 
 function isAdmin(request: Request) {
   const auth = request.headers.get('authorization');
@@ -9,13 +11,13 @@ function isAdmin(request: Request) {
   return auth === 'Bearer temp-admin-token' || (serverKey && adminKey === serverKey);
 }
 
+const ALLOWED = new Set(['OfferCreate', 'TrustSet']);
+
 export async function POST(request: Request) {
   if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const body = await request.json().catch(() => ({}));
-
-  // Payments are always rejected
-  if (body.type === 'Payment' || body.TransactionType === 'Payment') {
+  if (body.type === 'Payment' || body.TransactionType === 'Payment' || body.tx?.TransactionType === 'Payment') {
     return NextResponse.json(rejectPayment(), { status: 400 });
   }
 
@@ -31,13 +33,44 @@ export async function POST(request: Request) {
 
   const result = validate(req);
   if (!result.ok) return NextResponse.json(result, { status: 400 });
-
-  // Key not installed yet — rules pass, but do not sign
   if (!state.keyAuthorized) {
-    return NextResponse.json({ ok: false, code: 'KEY_NOT_AUTHORIZED', note: 'Rules passed. Set the regular key to enable signing.' }, { status: 409 });
+    return NextResponse.json({ ok: false, code: 'KEY_NOT_AUTHORIZED' }, { status: 409 });
   }
 
-  return NextResponse.json({ ok: true, note: 'Rules passed. Signer stub ready for key.' });
+  const tx = body.tx;
+  if (!tx || !ALLOWED.has(tx.TransactionType)) {
+    return NextResponse.json({ ok: false, code: 'TX_TYPE_FORBIDDEN' }, { status: 400 });
+  }
+  if (tx.Account && tx.Account !== TRADING_WALLET) {
+    return NextResponse.json({ ok: false, code: 'ACCOUNT_MISMATCH' }, { status: 400 });
+  }
+
+  const envelope = await getTrading('key_envelope', null) as KeyEnvelope | null;
+  if (!envelope) return NextResponse.json({ ok: false, code: 'KEY_NOT_AUTHORIZED' }, { status: 409 });
+
+  const client = new Client('wss://xrplcluster.com');
+  try {
+    await client.connect();
+    const seed = decryptSeed(envelope);
+    const wallet = Wallet.fromSeed(seed);
+    const prepared = await client.autofill({
+      ...tx,
+      Account: TRADING_WALLET,
+    });
+    const signed = wallet.sign(prepared);
+    const submitted = await client.submitAndWait(signed.tx_blob);
+    const meta: any = submitted.result.meta;
+    const code = typeof meta === 'object' ? meta.TransactionResult : 'unknown';
+    return NextResponse.json({
+      ok: code === 'tesSUCCESS',
+      hash: submitted.result.hash,
+      result: code,
+    });
+  } catch (e: any) {
+    return NextResponse.json({ ok: false, error: e.message || 'submit failed' }, { status: 500 });
+  } finally {
+    try { await client.disconnect(); } catch {}
+  }
 }
 
 export async function GET(request: Request) {
