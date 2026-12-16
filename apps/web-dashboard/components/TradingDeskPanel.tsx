@@ -154,7 +154,7 @@ export function TradingDeskPanel() {
     const res = await fetch('/api/v1/trading/prepare', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'authorization': 'Bearer ' + (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || '' : '') },
-      body: JSON.stringify({ action, value }),
+      body: JSON.stringify({ action, value, ...extra }),
     });
     const ok = res.ok;
     const label = `${new Date().toLocaleTimeString()} ${action}${ok ? ' sent' : ' failed'}`;
