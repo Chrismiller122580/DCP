@@ -17,6 +17,12 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const body = await request.json().catch(() => ({}));
+  if (body.action === 'authorize') {
+    const { setTrading, getTrading } = await import('@/lib/tradingStore');
+    const current = await getTrading('signer', {});
+    await setTrading('signer', { ...current, keyAuthorized: true, signingEnabled: true });
+    return NextResponse.json({ ok: true, keyAuthorized: true, signingEnabled: true });
+  }
   if (body.confirm !== 'GENERATE_TRADING_KEY') {
     return NextResponse.json({ error: 'confirm must be GENERATE_TRADING_KEY' }, { status: 400 });
   }
