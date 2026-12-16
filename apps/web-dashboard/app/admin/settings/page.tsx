@@ -10,7 +10,7 @@ export default function AdminSettingsPage() {
 
   useEffect(() => {
     fetch('/api/v1/user/preferences', {
-      headers: { 'x-admin-key': process.env.NEXT_PUBLIC_ADMIN_API_KEY || '' },
+      headers: { 'authorization': 'Bearer ' + (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || '' : '') },
     })
       .then(r => r.ok ? r.json() : null)
       .then(setPrefs)
@@ -23,7 +23,7 @@ export default function AdminSettingsPage() {
     try {
       const res = await fetch('/api/v1/user/preferences', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-admin-key': process.env.NEXT_PUBLIC_ADMIN_API_KEY || '' },
+        headers: { 'Content-Type': 'application/json', 'authorization': 'Bearer ' + (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || '' : '') },
         body: JSON.stringify(partial),
       });
       const data = await res.json();

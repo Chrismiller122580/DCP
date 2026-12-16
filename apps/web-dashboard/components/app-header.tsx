@@ -22,7 +22,7 @@ export function AppHeader({ subtitle = 'MERCHANT DASHBOARD', active = 'dashboard
     setMerchantName(getStoredMerchantName());
     if (isAdmin) {
       fetch('/api/v1/user/preferences', {
-        headers: { 'x-admin-key': process.env.NEXT_PUBLIC_ADMIN_API_KEY || '' },
+        headers: { 'authorization': 'Bearer ' + (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || '' : '') },
       })
         .then(r => r.ok ? r.json() : null)
         .then(setProfile)
