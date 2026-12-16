@@ -24,7 +24,7 @@ export async function generateEnvelope(): Promise<{ address: string; publicKey: 
   const key = kek();
   if (!key) throw new Error('SIGNER_KEK missing');
 
-  const wallet = Wallet.generate('ed25519');
+  const wallet = Wallet.generate();
   const seed = Buffer.from(wallet.seed || '', 'utf8');
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key, iv);
@@ -35,7 +35,7 @@ export async function generateEnvelope(): Promise<{ address: string; publicKey: 
 
   const envelope: KeyEnvelope = {
     key_id: keyId,
-    algo: 'ed25519',
+    algo: 'secp256k1',
     address: wallet.address,
     public_key: wallet.publicKey,
     kek_id: 'SIGNER_KEK',
