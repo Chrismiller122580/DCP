@@ -4,7 +4,7 @@ import { getTrading, setTrading } from '@/lib/tradingStore';
 
 export type KeyEnvelope = {
   key_id: string;
-  algo: 'ed25519';
+  algo: 'secp256k1';
   address: string;
   public_key: string;
   kek_id: string;
