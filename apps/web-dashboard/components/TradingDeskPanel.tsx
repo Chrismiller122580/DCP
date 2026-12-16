@@ -162,17 +162,27 @@ export function TradingDeskPanel() {
     setEvents(e => [label, ...e].slice(0, 15));
   };
 
-  const toggleLock = (which: 'goal' | 'risk') => {
+  const toggleLock = (which: 'goal' | 'risk' | 'sweep' | 'floor') => {
     if (which === 'goal') {
       const next = !goalLocked;
       setGoalLocked(next);
       saveToServer({ goalLocked: next });
       postControl('lock_goal', { locked: next, goal });
-    } else {
+    } else if (which === 'risk') {
       const next = !riskLocked;
       setRiskLocked(next);
       saveToServer({ riskLocked: next });
       postControl('lock_risk', { locked: next, riskLevel });
+    } else if (which === 'sweep') {
+      const next = !sweepLocked;
+      setSweepLocked(next);
+      saveToServer({ sweepLocked: next, sweepPct });
+      postControl('lock_sweep', { locked: next, sweepPct });
+    } else {
+      const next = !floorLocked;
+      setFloorLocked(next);
+      saveToServer({ floorLocked: next, floorXrp });
+      postControl('lock_floor', { locked: next, floorXrp });
     }
   };
 
@@ -253,13 +263,15 @@ export function TradingDeskPanel() {
           <div className="text-xs text-cyan-200/70 space-y-2">
             <div>Sweep {sweepPct}% of excess over {floorXrp} XRP</div>
             <div className="flex items-center gap-2">
-              <input type="range" min={0} max={100} value={sweepPct} onChange={(e) => { const v = Number(e.target.value); setSweepPct(v); postControl('sweep_pct', undefined, { sweepPct: v }); }} className="flex-1" />
+              <input type="range" min={0} max={100} value={sweepPct} disabled={sweepLocked} onChange={(e) => { const v = Number(e.target.value); setSweepPct(v); postControl('sweep_pct', v, { sweepPct: v }); saveToServer({ sweepPct: v }); }} className="flex-1 disabled:opacity-40" />
               <span className="w-10">{sweepPct}%</span>
+              <button onClick={() => toggleLock('sweep')} className="text-xs text-cyan-300 whitespace-nowrap">{sweepLocked ? '🔒 Locked' : '🔓 Lock'}</button>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-cyan-300/70">Floor</span>
-              <input type="number" min={0} value={floorXrp} onChange={(e) => { const v = Number(e.target.value); setFloorXrp(v); postControl('floor_xrp', undefined, { floorXrp: v }); }} className="w-24 bg-black/40 border border-cyan-800 rounded px-2 py-1" />
+              <input type="number" min={0} value={floorXrp} disabled={floorLocked} onChange={(e) => { const v = Number(e.target.value); setFloorXrp(v); postControl('floor_xrp', v, { floorXrp: v }); saveToServer({ floorXrp: v }); }} className="w-24 bg-black/40 border border-cyan-800 rounded px-2 py-1 disabled:opacity-40" />
               <span>XRP</span>
+              <button onClick={() => toggleLock('floor')} className="text-xs text-cyan-300 whitespace-nowrap">{floorLocked ? '🔒 Locked' : '🔓 Lock'}</button>
               <span className="text-cyan-200/50">0% keeps all. 100% sweeps all above the floor.</span>
             </div>
             <div className="flex flex-wrap items-center gap-3">
