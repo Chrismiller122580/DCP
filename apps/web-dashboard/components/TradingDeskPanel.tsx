@@ -187,9 +187,10 @@ export function TradingDeskPanel() {
   const pausedByRisk = pnl < -dailyLossLimit;
 
   const allTokens = [
-    { token: 'XRP', amount: status?.balance?.toFixed?.(2) ?? '—' },
-    ...positions.map(p => ({ token: p.token, amount: p.amount })),
+    { token: 'XRP', amount: status?.balance?.toFixed?.(2) ?? '—', valueXrp: status?.spendable != null ? `spendable ${Number(status.spendable).toFixed(2)}` : '', pnl: '' },
+    ...positions.map(p => ({ token: p.token, amount: p.amount, valueXrp: p.valueXrp ? `${p.valueXrp} XRP` : '', pnl: p.pnl ?? '' })),
   ];
+  const totalValue = (Number(status?.balance) || 0) + positions.reduce((s, p) => s + (Number(p.valueXrp) || 0), 0);
 
   const btn = "rounded-full px-4 py-2.5 text-sm font-medium bg-gradient-to-r from-cyan-500 to-teal-400 text-white shadow-md hover:opacity-90 disabled:opacity-50";
   const btnSecondary = "rounded-full px-4 py-2.5 text-sm font-medium bg-gradient-to-r from-teal-700 to-cyan-800 text-white shadow-md hover:opacity-90";
@@ -290,13 +291,16 @@ export function TradingDeskPanel() {
       </Section>
 
       <Section id="holdings" title="Wallet Holdings">
+        <div className="text-xs text-cyan-200/70 mb-2">Total about {totalValue ? totalValue.toFixed(2) : '—'} XRP · P&L {pnl.toFixed(2)} after fees</div>
         <table className="w-full text-xs text-cyan-100/80">
-          <thead><tr className="border-b border-cyan-900"><th className="text-left py-1.5">Token</th><th className="text-left py-1.5">Amount</th><th className="text-left py-1.5">Actions</th></tr></thead>
+          <thead><tr className="border-b border-cyan-900"><th className="text-left py-1.5">Token</th><th className="text-left py-1.5">Amount</th><th className="text-left py-1.5">Value</th><th className="text-left py-1.5">P&L</th><th className="text-left py-1.5">Actions</th></tr></thead>
           <tbody>
             {allTokens.map((p) => (
               <tr key={p.token} className="border-b border-cyan-950">
                 <td className="py-1.5">{p.token}</td>
                 <td className="py-1.5">{p.amount}</td>
+                <td className="py-1.5">{p.valueXrp}</td>
+                <td className="py-1.5">{p.pnl}</td>
                 <td className="py-1.5">
                   {p.token !== 'XRP' && Number(p.amount) > 0 && (
                     <>
