@@ -11,9 +11,9 @@ export default function AdminDataPage() {
   const [tokenFilter, setTokenFilter] = useState('all');
 
   useEffect(() => {
-    const key = process.env.NEXT_PUBLIC_ADMIN_API_KEY || '';
+    const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || '' : '';
     Promise.all([
-      fetch('/api/v1/trading/status', { headers: { 'x-admin-key': key } }).then(r => r.ok ? r.json() : null),
+      fetch('/api/v1/trading/status', { headers: { authorization: 'Bearer ' + token } }).then(r => r.ok ? r.json() : null),
       fetch('/api/v1/trading/positions').then(r => r.json()).catch(() => []),
       fetch('/api/v1/trading/transactions').then(r => r.json()).catch(() => []),
     ]).then(([s, p, t]) => {
