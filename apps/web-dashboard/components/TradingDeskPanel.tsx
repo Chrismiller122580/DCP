@@ -24,8 +24,10 @@ export function TradingDeskPanel() {
   const [riskLevel, setRiskLevel] = useState(3);
   const [intervalMin, setIntervalMin] = useState(30);
   const [mode, setMode] = useState<'auto' | 'exits' | 'paused'>('auto');
-  const [sweepPct, setSweepPct] = useState(0);
+  const [sweepPct, setSweepPct] = useState(50);
   const [floorXrp, setFloorXrp] = useState(1000);
+  const [sweepLocked, setSweepLocked] = useState(false);
+  const [floorLocked, setFloorLocked] = useState(false);
   const [dailyLossLimit, setDailyLossLimit] = useState(8);
   const [status, setStatus] = useState<any>(null);
   const [signLink, setSignLink] = useState<any>(null);
@@ -65,6 +67,10 @@ export function TradingDeskPanel() {
       }
       if (typeof p.goalLocked === 'boolean') setGoalLocked(p.goalLocked);
       if (typeof p.riskLocked === 'boolean') setRiskLocked(p.riskLocked);
+      if (p.sweepPct != null) setSweepPct(p.sweepPct);
+      if (p.floorXrp != null) setFloorXrp(p.floorXrp);
+      if (typeof p.sweepLocked === 'boolean') setSweepLocked(p.sweepLocked);
+      if (typeof p.floorLocked === 'boolean') setFloorLocked(p.floorLocked);
       savePrefs(p);
     };
 
