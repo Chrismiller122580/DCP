@@ -45,6 +45,7 @@ export function TradingDeskPanel() {
   const [goalLocked, setGoalLocked] = useState(false);
   const [riskLocked, setRiskLocked] = useState(false);
   const [controlsLocked, setControlsLocked] = useState(false);
+  const [suggestion, setSuggestion] = useState<any>(null);
   const lastSignUrl = useRef<string | null>(null);
 
   const [open, setOpen] = useState({
@@ -127,6 +128,30 @@ export function TradingDeskPanel() {
     savePrefs(p);
     saveToServer({ notificationsEnabled: enabled });
     if (enabled) notify('DCP Trading Desk', 'Notifications enabled');
+  };
+
+  useEffect(() => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || '' : '';
+    fetch('/api/v1/trading/suggestions', { headers: { authorization: 'Bearer ' + token } })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d?.current) setSuggestion(d.current); })
+      .catch(() => {});
+  }, []);
+
+  const decide = async (decision: 'accepted' | 'denied') => {
+    if (!suggestion) return;
+    const token = localStorage.getItem('adminToken') || '';
+    await fetch('/api/v1/trading/suggestions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
+      body: JSON.stringify({ id: suggestion.id, decision }),
+    });
+    if (decision === 'accepted' && !controlsLocked) {
+      if (suggestion.mode) { setMode(suggestion.mode); postControl('mode', suggestion.mode); }
+      if (suggestion.riskLevel) { setRiskLevel(suggestion.riskLevel); postControl('risk_level', suggestion.riskLevel); saveToServer({ riskLevel: suggestion.riskLevel }); }
+      if (suggestion.intervalMin) { setIntervalMin(suggestion.intervalMin); postControl('interval_min', suggestion.intervalMin); saveToServer({ intervalMin: suggestion.intervalMin }); }
+    }
+    setSuggestion(null);
   };
 
   useEffect(() => {
@@ -238,6 +263,17 @@ export function TradingDeskPanel() {
         <div className="text-3xl font-semibold mt-1">{mode === 'auto' ? 'AUTO' : mode === 'exits' ? 'EXITS ONLY' : 'PAUSED'}</div>
         {pausedByRisk && <div className="text-xs text-red-300 mt-1">Paused by daily loss</div>}
       </div>
+      {suggestion && (
+        <div className="rounded-2xl px-4 py-4 mb-3 border border-cyan-400/60 bg-cyan-950/40">
+          <div className="text-xs tracking-widest text-cyan-300">AI SUGGESTION</div>
+          <div className="text-lg font-semibold mt-1">{suggestion.mode?.toUpperCase()} · Risk {suggestion.riskLevel} · {suggestion.intervalMin}m</div>
+          <p className="text-xs text-cyan-100/80 mt-2">{suggestion.reason}</p>
+          <div className="flex gap-2 mt-3">
+            <button onClick={() => decide('accepted')} className="rounded-full px-4 py-2 text-sm bg-cyan-500 text-white">Accept</button>
+            <button onClick={() => decide('denied')} className="rounded-full px-4 py-2 text-sm bg-slate-700 text-white">Deny</button>
+          </div>
+        </div>
+      )}
       <Section id="controls" title="Controls">
         <div className="flex justify-end mb-2">
           <button onClick={toggleControls} className="text-xs text-cyan-300">{controlsLocked ? '🔒 Controls locked' : '🔓 Lock controls'}</button>

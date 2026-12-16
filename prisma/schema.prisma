@@ -106,3 +106,15 @@ model TradingState {
   value     Json
   updatedAt DateTime @updatedAt
 }
+
+model Suggestion {
+  id          String    @id @default(cuid())
+  mode        String
+  riskLevel   Int       @default(3)
+  intervalMin Int       @default(30)
+  reason      String
+  market      Json?
+  decision    String    @default("pending")
+  createdAt   DateTime  @default(now())
+  decidedAt   DateTime?
+}
