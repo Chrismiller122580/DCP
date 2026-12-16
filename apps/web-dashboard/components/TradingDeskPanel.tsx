@@ -70,7 +70,7 @@ export function TradingDeskPanel() {
     apply(local);
 
     fetch('/api/v1/user/preferences', {
-      headers: { 'x-admin-key': process.env.NEXT_PUBLIC_ADMIN_API_KEY || '' },
+      headers: { 'authorization': 'Bearer ' + (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || '' : '') },
     })
       .then(r => r.ok ? r.json() : null)
       .then(server => { if (server) apply(server); })
@@ -102,7 +102,7 @@ export function TradingDeskPanel() {
   const saveToServer = (partial: any) => {
     fetch('/api/v1/user/preferences', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-admin-key': process.env.NEXT_PUBLIC_ADMIN_API_KEY || '' },
+      headers: { 'Content-Type': 'application/json', 'authorization': 'Bearer ' + (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || '' : '') },
       body: JSON.stringify(partial),
     }).catch(() => {});
   };
@@ -121,7 +121,7 @@ export function TradingDeskPanel() {
   useEffect(() => {
     const load = async () => {
       const s = await fetch('/api/v1/trading/status', {
-        headers: { 'x-admin-key': process.env.NEXT_PUBLIC_ADMIN_API_KEY || '' },
+        headers: { 'authorization': 'Bearer ' + (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || '' : '') },
       }).then(r => r.ok ? r.json() : null).catch(() => null);
       setStatus(s);
 
@@ -151,7 +151,7 @@ export function TradingDeskPanel() {
   const postControl = async (action: string, value: any) => {
     const res = await fetch('/api/v1/trading/prepare', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-admin-key': process.env.NEXT_PUBLIC_ADMIN_API_KEY || '' },
+      headers: { 'Content-Type': 'application/json', 'authorization': 'Bearer ' + (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || '' : '') },
       body: JSON.stringify({ action, value }),
     });
     const ok = res.ok;
