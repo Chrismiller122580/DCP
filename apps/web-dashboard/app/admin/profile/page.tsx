@@ -6,7 +6,7 @@ import { AppHeader } from '@/components/app-header';
 export default function AdminProfilePage() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
@@ -29,7 +29,7 @@ export default function AdminProfilePage() {
     e.preventDefault();
     setMsg('');
     setErr('');
-    if (newPassword !== confirm) {
+    if (newPassword !== confirmPassword) {
       setErr('New passwords do not match');
       return;
     }
@@ -45,7 +45,7 @@ export default function AdminProfilePage() {
       setMsg('Password updated. Use it on the next login.');
       setCurrentPassword('');
       setNewPassword('');
-      setConfirm('');
+      setConfirmPassword('');
     } catch (e: any) {
       setErr(e.message || 'Failed');
     } finally {
@@ -54,7 +54,7 @@ export default function AdminProfilePage() {
   }
 
   async function generateKey() {
-    if (!confirm('Generate a new trading key? The old one will be replaced.')) return;
+    if (!window.confirm('Generate a new trading key? The old one will be replaced.')) return;
     setGenerating(true);
     setKeyMsg('');
     setKeyErr('');
@@ -120,7 +120,7 @@ export default function AdminProfilePage() {
           </div>
           <div>
             <label className="text-xs text-cyan-300/70">Confirm new password</label>
-            <input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)}
+            <input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)}
               className="w-full bg-black/40 border border-cyan-800 rounded px-2 py-2 mt-1" required minLength={8} />
           </div>
           {err && <div className="text-xs text-red-400">{err}</div>}
