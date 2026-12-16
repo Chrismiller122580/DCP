@@ -3,7 +3,8 @@
   "globalDependencies": ["**/.env.*local"],
   "globalPassThroughEnv": [
     "ADMIN_API_KEY",
-    "DATABASE_URL"
+    "DATABASE_URL",
+    "SIGNER_KEK"
   ],
   "tasks": {
     "build": {
