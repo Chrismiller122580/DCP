@@ -24,6 +24,8 @@ export function TradingDeskPanel() {
   const [riskLevel, setRiskLevel] = useState(3);
   const [intervalMin, setIntervalMin] = useState(30);
   const [mode, setMode] = useState<'auto' | 'exits' | 'paused'>('auto');
+  const [sweepPct, setSweepPct] = useState(0);
+  const [floorXrp, setFloorXrp] = useState(1000);
   const [dailyLossLimit, setDailyLossLimit] = useState(8);
   const [status, setStatus] = useState<any>(null);
   const [signLink, setSignLink] = useState<any>(null);
@@ -249,7 +251,18 @@ export function TradingDeskPanel() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3 text-xs text-cyan-200/70">
-            <span>Daily loss limit</span>
+            <span>Sweep {sweepPct}% of excess over {floorXrp} XRP
+          <div className="flex items-center gap-2 mt-1">
+            <input type="range" min={0} max={100} value={sweepPct} onChange={(e) => { const v = Number(e.target.value); setSweepPct(v); postControl('sweep_pct', undefined, { sweepPct: v }); }} className="flex-1" />
+            <span className="text-xs w-10">{sweepPct}%</span>
+          </div>
+          <div className="flex items-center gap-2 mt-2 text-xs">
+            <span className="text-cyan-300/70">Floor</span>
+            <input type="number" min={0} value={floorXrp} onChange={(e) => { const v = Number(e.target.value); setFloorXrp(v); postControl('floor_xrp', undefined, { floorXrp: v }); }} className="w-24 bg-black/40 border border-cyan-800 rounded px-2 py-1" />
+            <span>XRP</span>
+            <span className="text-cyan-200/50">0% keeps all. 100% sweeps all above the floor.</span>
+          </div>
+          <div className="mt-2">Daily loss limit</span>
             <input type="number" value={dailyLossLimit} onChange={(e) => { const v = Number(e.target.value); setDailyLossLimit(v); postControl('daily_loss_limit', v); saveToServer({ dailyLossLimitXrp: v }); }}
               className="w-14 bg-black/40 border border-cyan-800 rounded px-1 py-1 text-white" /> XRP
             <span className="ml-2">Interval</span>
