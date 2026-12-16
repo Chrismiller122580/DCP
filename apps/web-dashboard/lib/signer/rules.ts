@@ -1,5 +1,3 @@
-import 'server-only';
-
 export const TRADING_WALLET = 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71';
 export const STABLECOINS = new Set(['RLUSD', 'USDC', 'USDT', 'USD', 'CNY']);
 
