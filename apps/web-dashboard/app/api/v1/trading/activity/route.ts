@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { Client } from 'xrpl';
 import { TRADING_WALLET } from '@/lib/signer/rules';
+import { decodeCurrency } from '@/lib/currency';
 
 const PROCEEDS = 'rDBKBf4sZ1gfkZ82jzKHzjVhssnEcNcesw';
 
@@ -11,9 +12,11 @@ function isAdmin(request: Request) {
   return auth === 'Bearer temp-admin-token' || (serverKey && adminKey === serverKey);
 }
 
-function drops(v: any) {
+function asXrp(v: any) {
+  if (v == null) return null;
   if (typeof v === 'string') return Number(v) / 1e6;
-  return 0;
+  if (typeof v === 'object' && v.value != null) return Number(v.value);
+  return null;
 }
 
 export async function GET(request: Request) {
@@ -27,7 +30,7 @@ export async function GET(request: Request) {
     const lines = await client.request({ command: 'account_lines', account: TRADING_WALLET, ledger_index: 'validated' });
     const positions = (lines.result.lines || [])
       .filter((l: any) => Number(l.balance) !== 0)
-      .map((l: any) => ({ token: l.currency, amount: l.balance, issuer: l.account }));
+      .map((l: any) => ({ token: decodeCurrency(l.currency), amount: l.balance, issuer: l.account }));
 
     const tx = await client.request({
       command: 'account_tx',
@@ -45,18 +48,21 @@ export async function GET(request: Request) {
       const date = t.date ? new Date((t.date + 946684800) * 1000).toISOString() : null;
       let kind = type;
       let token = '';
-      let amount = 0;
+      let amount: number | null = null;
       if (type === 'OfferCreate') {
         const pays = t.TakerPays;
         const gets = t.TakerGets;
         const buying = typeof pays === 'object';
         kind = buying ? 'Buy' : 'Sell';
-        token = buying ? pays.currency : (typeof gets === 'object' ? gets.currency : '');
-        amount = buying ? drops(gets) : drops(pays);
+        token = decodeCurrency(buying ? pays.currency : (typeof gets === 'object' ? gets.currency : ''));
+        amount = buying ? asXrp(gets) : asXrp(pays);
       } else if (type === 'Payment') {
         kind = t.Destination === PROCEEDS ? 'Proceeds' : 'Payment';
-        amount = drops(t.Amount);
-        token = 'XRP';
+        amount = asXrp(t.Amount);
+        token = typeof t.Amount === 'object' ? decodeCurrency(t.Amount.currency) : 'XRP';
+      } else if (type === 'TrustSet') {
+        token = decodeCurrency(t.LimitAmount?.currency || '');
+        amount = t.LimitAmount?.value != null ? Number(t.LimitAmount.value) : null;
       }
       return {
         hash: row.hash || t.hash,
@@ -70,7 +76,7 @@ export async function GET(request: Request) {
 
     const buys = rows.filter(r => r.type === 'Buy').length;
     const sells = rows.filter(r => r.type === 'Sell').length;
-    const proceeds = rows.filter(r => r.type === 'Proceeds').reduce((s, r) => s + r.amount, 0);
+    const proceeds = rows.filter(r => r.type === 'Proceeds').reduce((s, r) => s + (r.amount || 0), 0);
 
     return NextResponse.json({
       wallet: TRADING_WALLET,
