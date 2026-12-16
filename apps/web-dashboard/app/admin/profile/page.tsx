@@ -51,7 +51,7 @@ export default function AdminProfilePage() {
           <div>
             <label className="text-xs text-cyan-300/70">Current password</label>
             <input type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)}
-              className="w-full bg-black/40 border border-cyan-800 rounded px-+2 py-2 mt-1" required />
+              className="w-full bg-black/40 border border-cyan-800 rounded px-2 py-2 mt-1" required />
           </div>
           <div>
             <label className="text-xs text-cyan-300/70">New password (8+ characters)</label>
