@@ -18,7 +18,8 @@ const FALLBACK = {
 function isAdmin(request: Request) {
   const auth = request.headers.get('authorization');
   const adminKey = request.headers.get('x-admin-key');
-  return auth === 'Bearer temp-admin-token' || adminKey === process.env.NEXT_PUBLIC_ADMIN_API_KEY;
+  const serverKey = process.env.ADMIN_API_KEY || process.env.NEXT_PUBLIC_ADMIN_API_KEY;
+  return auth === 'Bearer temp-admin-token' || (serverKey && adminKey === serverKey);
 }
 
 export async function GET(request: Request) {
