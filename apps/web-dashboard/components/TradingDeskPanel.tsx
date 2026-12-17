@@ -573,7 +573,13 @@ export function TradingDeskPanel() {
   useEffect(() => {
     if (!scanKey) return;
     let cancel = false;
-    const scored = [...scanReasons].map(r => scoreToken(r, rules)).sort((a, b) => Number(b.pass) - Number(a.pass) || b.score - a.score);
+    const held = new Set<string>();
+    for (const row of positions) if (Math.abs(Number(row?.amount)) > 0) held.add(String(row.token || '').toUpperCase());
+    for (const row of lines) {
+      const token = String(row?.token || '').toUpperCase();
+      if (token && token !== 'XRP' && Math.abs(Number(row?.amount)) > 0) held.add(token);
+    }
+    const scored = [...scanReasons].map(r => scoreToken(r, rules)).filter(r => !held.has(String(r.token || '').toUpperCase()));
     const local = suggestRules(scored, rules);
     if (!local) return;
     const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
@@ -581,12 +587,14 @@ export function TradingDeskPanel() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
       body: JSON.stringify({
-        mode, riskLevel, intervalMin, balance: status?.balance, rules, reasons: scanReasons.slice(0, 8),
+        mode, riskLevel, intervalMin, balance: status?.balance, rules,
+        reasons: scanReasons.filter((r: any) => !held.has(String(r.token || '').toUpperCase())).slice(0, 8),
         pick: { token: local.token, min24hMove: local.min24hMove, minVolumePace: local.minVolumePace, maxSpreadPct: local.maxSpreadPct },
       }),
     }).then(r => r.json()).then(ai => {
       if (cancel || !ai?.suggestion) return;
       const s = ai.suggestion;
+      if (held.has(String(s.token || local.token).toUpperCase())) return;
       const rating = Math.max(1, Math.min(5, Number(s.rating) || local.rating));
       setAiAdvice({
         token: String(s.token || local.token),
@@ -600,7 +608,7 @@ export function TradingDeskPanel() {
       setVote('');
     }).catch(() => {});
     return () => { cancel = true; };
-  }, [scanKey, rules.min24hMove, rules.minVolumePace, rules.maxSpreadPct]);
+  }, [scanKey, rules.min24hMove, rules.minVolumePace, rules.maxSpreadPct, positions, lines]);
 
   useEffect(() => {
     fetch('/api/v1/trading/xrp-usd').then(r => r.json()).then(d => {
@@ -742,14 +750,25 @@ export function TradingDeskPanel() {
   };
 
   const modeLabel = mode === 'auto' ? 'Auto' : mode === 'exits' ? 'Exits only' : 'Paused';
+  const heldNames = new Set<string>();
+  for (const row of positions) {
+    if (Math.abs(Number(row?.amount)) > 0) heldNames.add(String(row.token || '').toUpperCase());
+  }
+  for (const row of lines) {
+    const token = String(row?.token || '').toUpperCase();
+    if (token && token !== 'XRP' && Math.abs(Number(row?.amount)) > 0) heldNames.add(token);
+  }
   const scoredBook = scanReasons.map((r: any) => scoreToken(r, rules));
-  const passedBook = scoredBook.filter((r) => r.pass);
-  const closest = [...scoredBook].sort((a, b) => a.fails.length - b.fails.length || (b.move ?? -999) - (a.move ?? -999))[0];
+  const openBook = scoredBook.filter((r) => !heldNames.has(String(r.token || '').toUpperCase()));
+  const passedBook = openBook.filter((r) => r.pass);
+  const closest = [...openBook].sort((a, b) => a.fails.length - b.fails.length || (b.move ?? -999) - (a.move ?? -999))[0];
   const bookLine = !scoredBook.length
     ? 'No scan yet'
+    : !openBook.length
+      ? 'No new name. What you already hold is not suggested.'
     : passedBook.length
-      ? `${passedBook.length} of ${scoredBook.length} passed. ${passedBook.map((r) => r.token).join(', ')} ready.`
-      : `0 of ${scoredBook.length} passed. Closest is ${closest.token}${closest.move != null ? `, ${closest.move > 0 ? '+' : ''}${closest.move}%` : ''}.`;
+      ? `${passedBook.length} of ${openBook.length} passed. ${passedBook.map((r) => r.token).join(', ')} ready.`
+      : `0 of ${openBook.length} passed. Closest is ${closest.token}${closest.move != null ? `, ${closest.move > 0 ? '+' : ''}${closest.move}%` : ''}.`;
   const shownConflicts = (agreement?.conflicts || []).filter((row: { field: string }) => {
     if (row.field !== 'Risk') return true;
     if (!prefsLoaded) return false;
@@ -861,7 +880,7 @@ export function TradingDeskPanel() {
         <button onClick={() => postControl('cleanup_trustlines', true)} className={btnSecondary}>Cleanup</button>
       </div>
       {(() => {
-        const scored = [...scanReasons].map(r => scoreToken(r, rules)).sort((a, b) => Number(b.pass) - Number(a.pass) || b.score - a.score);
+        const scored = [...scanReasons].map(r => scoreToken(r, rules)).filter(r => !heldNames.has(String(r.token || '').toUpperCase())).sort((a, b) => Number(b.pass) - Number(a.pass) || b.score - a.score);
         const best = scored[0];
         const walletBlocked = drawdownLift > 0 && xrpBal > 0 && xrpBal < drawdownLift;
         const fix = best?.fixes?.[0];
@@ -876,7 +895,7 @@ export function TradingDeskPanel() {
             <div className="text-xs tracking-widest text-cyan-300">DESK SCORE</div>
             {buyNote && <div className="mt-3 rounded-lg border border-cyan-300 bg-cyan-900/60 px-3 py-3 text-base text-white">{buyNote}</div>}
             {signLink?.url && <a href={signLink.url} target="_blank" rel="noopener" className={btn + ' mt-3 inline-block'}>Open in Xaman</a>}
-            {!best && <div className="text-cyan-200/60 mt-1">Waiting for a scan</div>}
+            {!best && <div className="text-cyan-200/60 mt-1">{heldNames.size ? 'No new name. What you already hold is not suggested.' : 'Waiting for a scan'}</div>}
             {best && walletBlocked && <div className="text-amber-300 mt-1">Wallet {xrpBal.toFixed(0)} XRP is under the {drawdownLift} lift. {best.token}{best.pass ? ' is ready' : `: ${best.fails[0]}`} once the wallet clears it.</div>}
             {best && !walletBlocked && best.pass && <div className="text-emerald-400 text-lg font-semibold mt-1">{best.token} ready</div>}
             {best && !walletBlocked && !best.pass && (
@@ -895,7 +914,7 @@ export function TradingDeskPanel() {
             )}
             {(() => {
               const local = suggestRules(scored, rules);
-              const idea = aiAdvice && local && aiAdvice.token === local.token ? aiAdvice : local;
+              const idea = aiAdvice && local && aiAdvice.token === local.token && !heldNames.has(String(aiAdvice.token || '').toUpperCase()) ? aiAdvice : local;
               if (!idea) return null;
               const tone = idea.rating >= 4 ? 'bg-emerald-400' : idea.rating <= 2 ? 'bg-red-400' : 'bg-amber-300';
               const toneText = idea.rating >= 4 ? 'text-emerald-400' : idea.rating <= 2 ? 'text-red-300' : 'text-amber-200';

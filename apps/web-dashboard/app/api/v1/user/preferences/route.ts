@@ -48,10 +48,18 @@ async function withLimits(prefs: any) {
   const limits = await getTrading('buy-limits', {});
   const minPoolXrp = Number(limits?.minPoolXrp);
   const maxHoldings = Number(limits?.maxHoldings);
+  const min24hMove = Number(limits?.min24hMove);
+  const minVolumePace = Number(limits?.minVolumePace);
+  const maxDrawdownPct = Number(limits?.maxDrawdownPct);
+  const maxSpreadPct = Number(limits?.maxSpreadPct);
   return {
     ...prefs,
     minPoolXrp: Number.isFinite(minPoolXrp) ? minPoolXrp : 10000,
     maxHoldings: Number.isFinite(maxHoldings) ? maxHoldings : 3,
+    min24hMove: Number.isFinite(min24hMove) ? min24hMove : prefs.min24hMove,
+    minVolumePace: Number.isFinite(minVolumePace) ? minVolumePace : prefs.minVolumePace,
+    maxDrawdownPct: Number.isFinite(maxDrawdownPct) ? maxDrawdownPct : prefs.maxDrawdownPct,
+    maxSpreadPct: Number.isFinite(maxSpreadPct) ? maxSpreadPct : prefs.maxSpreadPct,
   };
 }
 
@@ -90,16 +98,18 @@ export async function POST(request: Request) {
     });
     const prev = await getTrading('buy-limits', {});
     const next = { ...prev, at: new Date().toISOString() };
-    let changed = false;
-    if (body.minPoolXrp != null && Number.isFinite(Number(body.minPoolXrp))) {
-      next.minPoolXrp = Math.max(0, Number(body.minPoolXrp));
-      changed = true;
-    }
-    if (body.maxHoldings != null && Number.isFinite(Number(body.maxHoldings))) {
-      next.maxHoldings = Math.max(1, Math.min(12, Math.round(Number(body.maxHoldings))));
-      changed = true;
-    }
-    if (changed) await setTrading('buy-limits', next);
+    const take = (key: string, min: number, max: number) => {
+      if (body[key] == null || !Number.isFinite(Number(body[key]))) return;
+      next[key] = Math.max(min, Math.min(max, Number(body[key])));
+    };
+    take('minPoolXrp', 0, 100000000);
+    take('maxHoldings', 1, 12);
+    take('min24hMove', -50, 100);
+    take('minVolumePace', 0, 20);
+    take('maxDrawdownPct', 0, 50);
+    take('maxSpreadPct', 0.1, 20);
+    if (next.maxHoldings != null) next.maxHoldings = Math.round(Number(next.maxHoldings));
+    await setTrading('buy-limits', next);
     return NextResponse.json(await withLimits({ email: user.email, ...prefs }));
   } catch (e: any) {
     return NextResponse.json({ error: e.message || 'prefs failed' }, { status: 500 });
