@@ -46,6 +46,7 @@ export function TradingDeskPanel() {
   const [riskLocked, setRiskLocked] = useState(false);
   const [controlsLocked, setControlsLocked] = useState(false);
   const [suggestion, setSuggestion] = useState<any>(null);
+  const [scanning, setScanning] = useState(false);
   const lastSignUrl = useRef<string | null>(null);
 
   const [open, setOpen] = useState({
@@ -156,6 +157,7 @@ export function TradingDeskPanel() {
 
   useEffect(() => {
     const load = async () => {
+      setScanning(true);
       const s = await fetch('/api/v1/trading/status', {
         headers: { 'authorization': 'Bearer ' + (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || '' : '') },
       }).then(r => r.ok ? r.json() : null).catch(() => null);
@@ -177,6 +179,7 @@ export function TradingDeskPanel() {
 
       const reasons = await fetch('/api/v1/trading/scan-reasons').then(r => r.json()).catch(() => []);
       setScanReasons(Array.isArray(reasons) ? reasons : []);
+      setScanning(false);
     };
     load();
     const id = setInterval(load, 8000);
@@ -263,6 +266,21 @@ export function TradingDeskPanel() {
         <div className="text-3xl font-semibold mt-1">{mode === 'auto' ? 'AUTO' : mode === 'exits' ? 'EXITS ONLY' : 'PAUSED'}</div>
         {pausedByRisk && <div className="text-xs text-red-300 mt-1">Paused by daily loss</div>}
       </div>
+      {mode !== 'paused' && (
+        <div className="flex items-center justify-center gap-2 mb-3 text-xs">
+          <span className={`inline-block w-2 h-2 rounded-full ${scanning ? 'bg-cyan-400 animate-pulse' : 'bg-cyan-700'}`} />
+          <span className="text-cyan-300/80">
+            {scanning ? 'Scanning XRPL…' : 'Live · next scan soon'}
+          </span>
+          {scanning && (
+            <span className="flex gap-0.5">
+              <span className="w-1 h-1 bg-cyan-400 rounded-full animate-bounce" style={{animationDelay:'0ms'}} />
+              <span className="w-1 h-1 bg-cyan-400 rounded-full animate-bounce" style={{animationDelay:'150ms'}} />
+              <span className="w-1 h-1 bg-cyan-400 rounded-full animate-bounce" style={{animationDelay:'300ms'}} />
+            </span>
+          )}
+        </div>
+      )}
       {suggestion && (
         <div className="rounded-2xl px-4 py-4 mb-3 border border-cyan-400/60 bg-cyan-950/40">
           <div className="text-xs tracking-widest text-cyan-300">AI SUGGESTION</div>
