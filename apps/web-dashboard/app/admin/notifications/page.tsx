@@ -8,11 +8,21 @@ type Notif = { title: string; body: string; at: string };
 export default function NotificationsPage() {
   const [items, setItems] = useState<Notif[]>([]);
 
-  useEffect(() => {
+  function load() {
     try {
       const raw = localStorage.getItem('dcp-notifs');
-      if (raw) setItems(JSON.parse(raw));
-    } catch {}
+      setItems(raw ? JSON.parse(raw) : []);
+    } catch { setItems([]); }
+  }
+
+  useEffect(() => {
+    load();
+    window.addEventListener('focus', load);
+    window.addEventListener('storage', load);
+    return () => {
+      window.removeEventListener('focus', load);
+      window.removeEventListener('storage', load);
+    };
   }, []);
 
   function clear() {
