@@ -142,6 +142,24 @@ export function TradingDeskPanel() {
       .catch(() => {});
   }, []);
 
+  const requestSuggestion = async () => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
+    const res = await fetch('/api/v1/trading/suggestions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
+      body: JSON.stringify({
+        mode,
+        riskLevel,
+        intervalMin,
+        reason: 'Manual request from desk. Review current mode, risk, and interval against recent scans and the proceeds sweep.',
+      }),
+    });
+    if (res.ok) {
+      const row = await res.json();
+      setSuggestion(row);
+    }
+  };
+
   const decide = async (decision: 'accepted' | 'denied') => {
     if (!suggestion) return;
     const token = localStorage.getItem('adminToken') || '';
@@ -363,6 +381,7 @@ export function TradingDeskPanel() {
 
           {lastAction && <div className="text-xs text-cyan-300/70">{lastAction}</div>}
           <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={requestSuggestion} className={btnSecondary}>AI suggestion</button>
             <button onClick={() => { setMode('auto'); postControl('mode', 'auto'); }} className={mode==='auto'?btn:btnSecondary} disabled={pausedByRisk}>Auto</button>
             <button onClick={() => { setMode('exits'); postControl('mode', 'exits'); }} className={mode==='exits'?btn:btnSecondary}>Exits only</button>
             <button onClick={() => { setMode('paused'); postControl('mode', 'paused'); }} className={mode==='paused'?btn:btnSecondary}>Paused</button>
