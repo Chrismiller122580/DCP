@@ -162,6 +162,7 @@ export function TradingDeskPanel() {
   const [vote, setVote] = useState('');
   const [scanning, setScanning] = useState(false);
   const [ledgerLive, setLedgerLive] = useState(false);
+  const [prefsLoaded, setPrefsLoaded] = useState(false);
   const ledgerRef = useRef<{ on: boolean; balance?: number; spendable?: number; reserve?: number }>({ on: false });
   const [nextScan, setNextScan] = useState<string | null>(null);
   const [proceedsBalance, setProceedsBalance] = useState<number | null>(null);
@@ -205,12 +206,12 @@ export function TradingDeskPanel() {
     const local = loadPrefs();
     apply(local);
 
-    fetch('/api/v1/user/preferences', {
-      headers: { 'authorization': 'Bearer ' + (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || '' : '') },
-    })
+    const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
+    fetch('/api/v1/user/preferences', { headers: { authorization: 'Bearer ' + token } })
       .then(r => r.ok ? r.json() : null)
       .then(server => { if (server) apply(server); })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setPrefsLoaded(true));
   }, []);
 
   const playChime = () => {
@@ -370,6 +371,8 @@ export function TradingDeskPanel() {
       const s = await fetch('/api/v1/trading/status', {
         headers: { authorization: 'Bearer ' + statusToken },
       }).then(r => r.ok ? r.json() : null).catch(() => null);
+      if (!prefsLoaded && s?.goal?.target_xrp != null) setGoal(Number(s.goal.target_xrp));
+      if (!prefsLoaded && s?.risk_level != null) setRiskLevel(Number(s.risk_level));
       if (s && s.balance != null) setStatus((prev: any) => {
         const live = ledgerRef.current;
         if (!live.on || live.balance == null) return s;
@@ -549,7 +552,7 @@ export function TradingDeskPanel() {
   const lockSig = status?.locks?.risk ? `${status.locks.risk.locked}:${status.locks.risk.value?.risk_level}` : '';
   const statusRisk = status?.riskLevel;
   useEffect(() => {
-    if (!status) return;
+    if (!prefsLoaded || !status) return;
     const key = `${riskLevel}|${lockSig}|${statusRisk}`;
     if (riskSync.current === key) return;
     riskSync.current = key;
@@ -560,7 +563,7 @@ export function TradingDeskPanel() {
     postControl('unlock_risk', { locked: false });
     postControl('risk_level', riskLevel);
     sendPlayback({ riskLevel, riskLocked: false, riskAuthority: 'desk' });
-  }, [riskLevel, lockSig, statusRisk]);
+  }, [prefsLoaded, riskLevel, lockSig, statusRisk]);
 
 
   const scanKey = scanReasons.map((r: any) => `${r.token}:${String(r.reason || '').slice(0, 48)}`).join('|');
