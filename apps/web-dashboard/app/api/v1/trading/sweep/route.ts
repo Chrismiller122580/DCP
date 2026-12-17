@@ -57,7 +57,7 @@ export async function POST(request: Request) {
   if (body.confirm !== 'SWEEP_PROCEEDS') {
     return NextResponse.json({ error: 'confirm must be SWEEP_PROCEEDS' }, { status: 400 });
   }
-  if (cfg.lastDay === nyDay()) {
+  if (!body.now && cfg.lastDay === nyDay()) {
     return NextResponse.json({ ok: false, code: 'ALREADY_SWEPT' }, { status: 409 });
   }
 
