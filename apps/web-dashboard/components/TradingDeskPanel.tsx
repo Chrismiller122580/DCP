@@ -1067,9 +1067,20 @@ export function TradingDeskPanel() {
         <ul className="text-sm text-cyan-100 space-y-2">
           {visibleScans.map((r, i) => {
             const s = scoreToken(r, rules);
+            const when = r.at || status?.as_of;
+            let clock = '';
+            if (when) {
+              const d = new Date(when);
+              if (!Number.isNaN(d.getTime())) {
+                clock = d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+              }
+            }
             return (
               <li key={r.token || i}>
-                <div className={s.pass ? 'text-emerald-400' : 'text-amber-200'}>{r.token}: {s.pass ? 'Pass' : s.fails[0]}</div>
+                <div className="flex items-baseline justify-between gap-3">
+                  <div className={s.pass ? 'text-emerald-400' : 'text-amber-200'}>{r.token}: {s.pass ? 'Pass' : s.fails[0]}</div>
+                  {clock && <div className="text-cyan-200/70 text-xs whitespace-nowrap">{clock}</div>}
+                </div>
                 <div className="text-cyan-200/40 text-xs">{r.reason}</div>
               </li>
             );
