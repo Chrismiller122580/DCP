@@ -91,30 +91,38 @@ export function AppHeader({ subtitle = 'MERCHANT DASHBOARD', active = 'dashboard
       </div>
 
       {mobileOpen && (
-        <nav className="md:hidden bg-black border-t border-cyan-900/50 px-4 py-2">
-          {nav.map(item => (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={() => setMobileOpen(false)}
-              className="block py-3 border-b border-cyan-900/30 text-dcp-cyan text-base"
-            >
-              {item.label}
-            </Link>
-          ))}
-          {merchantsToggle && (
-            <button
-              type="button"
-              onClick={() => { merchantsToggle.onToggle(); setMobileOpen(false); }}
-              className="block w-full text-left py-3 border-b border-cyan-900/30 text-dcp-cyan text-base"
-            >
-              {merchantsToggle.show ? 'Hide' : 'Show'} Merchant & API
+        <>
+          <div className="fixed inset-0 bg-black/60 z-40 md:hidden" onClick={() => setMobileOpen(false)} />
+          <nav className="fixed top-0 right-0 h-full w-64 bg-slate-900 border-l border-cyan-900/50 z-50 md:hidden flex flex-col">
+            <div className="flex justify-end p-4">
+              <button onClick={() => setMobileOpen(false)} className="text-cyan-300 text-2xl">&times;</button>
+            </div>
+            <div className="flex-1 px-4">
+              {nav.map(item => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMobileOpen(false)}
+                  className="block py-4 border-b border-cyan-900/30 text-cyan-100 text-lg"
+                >
+                  {item.label}
+                </Link>
+              ))}
+              {merchantsToggle && (
+                <button
+                  type="button"
+                  onClick={() => { merchantsToggle.onToggle(); setMobileOpen(false); }}
+                  className="block w-full text-left py-4 border-b border-cyan-900/30 text-cyan-100 text-lg"
+                >
+                  {merchantsToggle.show ? 'Hide' : 'Show'} Merchant & API
+                </button>
+              )}
+            </div>
+            <button type="button" onClick={signOut} className="p-4 text-left text-zinc-400 text-base border-t border-cyan-900/30">
+              Sign out ({displayName})
             </button>
-          )}
-          <button type="button" onClick={signOut} className="block w-full text-left py-3 text-zinc-400 text-sm">
-            Sign out ({displayName})
-          </button>
-        </nav>
+          </nav>
+        </>
       )}
     </header>
   );
