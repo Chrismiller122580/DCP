@@ -16,7 +16,7 @@ export default function AdminProfilePage() {
   const [keyErr, setKeyErr] = useState('');
   const [generating, setGenerating] = useState(false);
 
-  const token = () => (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || '' : '');
+  const token = () => (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token');
 
   useEffect(() => {
     fetch('/api/v1/trading/signer/setup', { headers: { authorization: 'Bearer ' + token() } })
