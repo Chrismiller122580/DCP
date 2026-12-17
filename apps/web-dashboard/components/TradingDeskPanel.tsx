@@ -522,29 +522,29 @@ export function TradingDeskPanel() {
 
   const queueBuy = async (symbol?: string) => {
     setPreparing(true);
-    setBuyNote(symbol ? `Sending buy for ${symbol}…` : 'Sending buy…');
+    setBuyNote(symbol ? `Checking ${symbol} against the desk and the bot…` : 'Checking the book…');
     const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
     try {
-      const res = await fetch('/api/v1/trading/prepare', {
+      const res = await fetch('/api/v1/trading/auto', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
-        body: JSON.stringify({
-          action: 'buy', value: 'buy', token: symbol, type: 'command', side: 'buy',
-          payload: {
-            token: symbol, side: 'buy', source: 'desk',
-            maxSpreadPct: rules.maxSpreadPct, minMovePct: rules.min24hMove,
-            minVolumePace: rules.minVolumePace, riskLevel,
-          },
-        }),
+        body: JSON.stringify(symbol ? { token: symbol } : {}),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setBuyNote(data.error || `Buy failed (${res.status})`);
         return;
       }
-      setBuyNote(symbol ? `Buy ${symbol} is queued. Waiting for the Xaman prompt.` : 'Buy is queued. Waiting for the Xaman prompt.');
-      setLastAction(`${new Date().toLocaleTimeString()} buy ${symbol || ''} queued`);
-      notify('Buy queued', symbol || 'Market buy');
+      if (data.bought && data.trade?.hash) {
+        setBuyNote(`Bought ${data.trade.token} for ${data.trade.xrp} XRP. ${data.trade.hash}`);
+        setLastAction(`${new Date().toLocaleTimeString()} bought ${data.trade.token}`);
+        notify('Buy sent', `${data.trade.token} · ${data.trade.xrp} XRP`);
+        return;
+      }
+      const why = data.reason || 'Nothing passed both checks.';
+      setBuyNote(symbol ? `${symbol} was not bought. ${why}` : why);
+      setLastAction(`${new Date().toLocaleTimeString()} no buy`);
+      notify('No buy', why);
     } catch {
       setBuyNote('Buy did not reach the server.');
     } finally {

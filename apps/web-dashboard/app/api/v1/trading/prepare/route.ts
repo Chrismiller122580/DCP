@@ -14,6 +14,16 @@ export async function POST(request: Request) {
   const universe = await getTrading('universe', null);
   const names = Array.isArray(universe?.tokens) ? universe.tokens : [];
   const stored = { ...body, tokens: body.tokens || names, receivedAt: new Date().toISOString(), pending: true };
+  if (body.type === 'playback' || body.action === 'mode') {
+    const prev = await getTrading('desk-live', {});
+    await setTrading('desk-live', {
+      ...prev,
+      mode: body.type === 'playback' ? (body.mode || prev.mode || 'auto') : (body.value || prev.mode || 'auto'),
+      rules: body.rules || prev.rules || null,
+      riskLevel: body.riskLevel ?? prev.riskLevel,
+      at: new Date().toISOString(),
+    });
+  }
   if (body.type === 'playback') {
     await setTrading('playback-latest', stored);
     const current = await getTrading('prepare-latest', null);
