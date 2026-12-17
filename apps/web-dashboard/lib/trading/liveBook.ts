@@ -103,7 +103,7 @@ export async function quoteUniverse(rules: { min24hMove: number; minVolumePace: 
     else if (pace < rules.minVolumePace) fails.push(`volume ${pace}x under ${rules.minVolumePace}x`);
     if (spread == null || spread < 0) fails.push('no book');
     else if (spread > rules.maxSpreadPct) fails.push(`spread ${spread.toFixed(2)}% over ${rules.maxSpreadPct}%`);
-    if (poolXrp != null && poolXrp < 25000) fails.push(`pool ${Math.round(poolXrp)} XRP under 25,000`);
+    if (poolXrp != null && poolXrp < 10000) fails.push(`pool ${Math.round(poolXrp)} XRP under 10,000`);
     if (coverage != null && coverage < 2) fails.push(`fees eat it (${coverage}x)`);
     return { ...line, bid, ask, spread, poolXrp, move, pace, coverage, fails, pass: fails.length === 0 };
   }));
