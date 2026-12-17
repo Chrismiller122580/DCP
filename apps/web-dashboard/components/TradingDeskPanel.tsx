@@ -138,6 +138,9 @@ export function TradingDeskPanel() {
   const [events, setEvents] = useState<string[]>(['Panel loaded']);
   const [lastAction, setLastAction] = useState<string>('');
   const [buyNote, setBuyNote] = useState('');
+  const [pnlMode, setPnlMode] = useState<'xrp' | 'pct'>('xrp');
+  const [showUsd, setShowUsd] = useState(false);
+  const [xrpUsd, setXrpUsd] = useState<number | null>(null);
   const [agreement, setAgreement] = useState<any>(null);
   const [expirySec, setExpirySec] = useState<number | null>(null);
   const [notifEnabled, setNotifEnabled] = useState(false);
@@ -498,6 +501,13 @@ export function TradingDeskPanel() {
     return () => { cancel = true; };
   }, [scanKey, rules.min24hMove, rules.minVolumePace, rules.maxSpreadPct]);
 
+  useEffect(() => {
+    fetch('/api/v1/trading/xrp-usd').then(r => r.json()).then(d => {
+      const n = Number(d?.usd);
+      if (n > 0) setXrpUsd(n);
+    }).catch(() => {});
+  }, []);
+
   const ruleKey = `${rules.min24hMove}|${rules.minVolumePace}|${rules.maxSpreadPct}|${riskLevel}|${mode}|${scanReasons.length}|${String(scanReasons[0]?.reason || '').slice(0, 48)}`;
   useEffect(() => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
@@ -631,8 +641,14 @@ export function TradingDeskPanel() {
       <div className="grid grid-cols-2 gap-3 mb-4">
         <div className="rounded-xl bg-black/40 border border-cyan-800/40 p-3">
           <div className="text-base text-cyan-100">Net P&L</div>
-          <div className={`text-3xl font-semibold whitespace-nowrap ${pnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{pnl >= 0 ? '+' : ''}{pnl.toFixed(2)} <span className="text-lg">XRP</span></div>
-          <div className="text-base text-cyan-100 mt-1">Goal {goal} · {progress.toFixed(0)}%</div>
+          <button type="button" onClick={() => setPnlMode(m => m === 'xrp' ? 'pct' : 'xrp')} className="text-left">
+            <div className={`text-3xl font-semibold whitespace-nowrap ${pnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+              {pnlMode === 'xrp'
+                ? <>{pnl >= 0 ? '+' : ''}{pnl.toFixed(2)} <span className="text-lg">XRP</span></>
+                : <>{pnl >= 0 ? '+' : ''}{progress.toFixed(1)}%</>}
+            </div>
+          </button>
+          <div className="text-base text-cyan-100 mt-1">Goal {goal} · {pnlMode === 'xrp' ? `${progress.toFixed(0)}%` : `${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)} XRP`}</div>
         </div>
         <div className="rounded-xl bg-black/40 border border-cyan-800/40 p-3">
           <div className="text-base text-cyan-100">Proceeds</div>
@@ -768,6 +784,43 @@ export function TradingDeskPanel() {
           </div>
         );
       })()}
+      <div className="rounded-xl border border-cyan-900/40 bg-black/30 px-3 py-3 mb-3">
+        <div className="flex items-center justify-between">
+          <div className="text-xs tracking-widest text-cyan-300">WALLET HOLDINGS</div>
+          <button type="button" onClick={() => setShowUsd(v => !v)} className="text-cyan-300 text-sm" aria-label={showUsd ? 'Show amounts in XRP' : 'Show amounts in USD'}>
+            <span className="mr-1">{showUsd ? 'USD' : 'XRP'}</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="inline align-text-bottom">
+              <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
+              <circle cx="12" cy="12" r="2.5" />
+              {showUsd && <path d="M4 20L20 4" />}
+            </svg>
+          </button>
+        </div>
+        {([
+          ['Total holding', Number(status?.total_wallet_value_xrp ?? status?.balance ?? xrpBal)],
+          ['Reserve', Number(status?.reserve_xrp ?? (status?.balance != null && status?.spendable != null ? Number(status.balance) - Number(status.spendable) : NaN))],
+          ['Next payout', proceedsBalance],
+        ] as [string, number][]).map(([label, amount]) => {
+          const n = Number(amount);
+          const text = !Number.isFinite(n) ? '—' : showUsd ? (xrpUsd ? `$${(n * xrpUsd).toLocaleString(undefined, { maximumFractionDigits: 2 })}` : '…') : `${n.toLocaleString(undefined, { maximumFractionDigits: 2 })} XRP`;
+          return (
+            <div key={label} className="flex justify-between items-baseline mt-2">
+              <span className="text-sm text-cyan-200">{label}</span>
+              <span className="text-base font-semibold text-white whitespace-nowrap">{text}</span>
+            </div>
+          );
+        })}
+        {allTokens.filter(p => p.token !== 'XRP' && Number(p.amount) !== 0).length > 0 && (
+          <div className="mt-3 space-y-2">
+            {allTokens.filter(p => p.token !== 'XRP' && Number(p.amount) !== 0).map(p => (
+              <div key={p.token} className="flex justify-between text-sm text-cyan-100">
+                <span>{p.token}</span>
+                <span>{p.amount}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
       {lastAction && <div className="text-sm text-cyan-300/70 mb-2">{lastAction}</div>}
 
       {suggestion && (
@@ -880,32 +933,6 @@ export function TradingDeskPanel() {
             {showAllScans ? 'Show less' : `Show ${scanReasons.length - 4} more`}
           </button>
         )}
-      </Section>
-
-      <Section id="holdings" title="Wallet Holdings">
-        <div className="text-base text-cyan-100 mb-2">Total {totalValue ? totalValue.toFixed(2) : '—'} XRP · P&L {pnl.toFixed(2)}</div>
-        <div className="space-y-2">
-          {allTokens.map((p) => (
-            <div key={p.token} className="rounded-xl border border-cyan-950 px-3 py-2 text-xs">
-              <div className="flex justify-between">
-                <span className="text-cyan-200">{p.token}</span>
-                <span>{p.amount}</span>
-              </div>
-              {(p.valueXrp || p.pnl) && (
-                <div className="flex justify-between text-cyan-200/60 mt-1">
-                  <span>{p.valueXrp}</span>
-                  <span>{p.pnl}</span>
-                </div>
-              )}
-              {p.token !== 'XRP' && Number(p.amount) > 0 && (
-                <div className="mt-1">
-                  <button onClick={() => postControl('sell_now', p.token)} className="text-red-400 mr-3">Sell</button>
-                  <button onClick={() => postControl('move_stop_be', p.token)} className="text-cyan-400">BE</button>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
       </Section>
 
       <Section id="tx" title="Recent Transactions">
