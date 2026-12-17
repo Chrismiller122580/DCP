@@ -13,25 +13,46 @@ function grab(re: RegExp, text: string): number | null {
 
 function scoreToken(row: ScanRow, rules: ScoreRules) {
   const reason = row.reason || '';
-  const move = grab(/24h move\s+([+-]?[0-9.]+)%/i, reason);
+  const move24 = grab(/24h move\s+([+-]?[0-9.]+)%/i, reason);
+  const move4 = grab(/4h ago,\s*([+-]?[0-9.]+)%/i, reason);
+  const move = move24 ?? move4;
+  const moveLabel = move24 != null ? '24h' : '4h';
   const pace = grab(/vol pace\s+([0-9.]+)x/i, reason);
   const spread = grab(/(?:book\s+)?spread\s+([0-9.]+)%/i, reason);
   const coverage = grab(/coverage\s+([0-9.]+)x/i, reason);
+  const tooBig = /TRADE_TOO_LARGE/i.test(reason);
   const fails: string[] = [];
-  if (move == null) fails.push('no 24h move in this scan');
-  if (move != null && move < rules.min24hMove) fails.push(`24h ${move}% under ${rules.min24hMove}%`);
-  if (move != null && move > 20) fails.push(`24h ${move}% over the 20% cap`);
-  if (pace == null) fails.push('no volume pace in this scan');
-  if (pace != null && pace < rules.minVolumePace) fails.push(`volume ${pace}x under ${rules.minVolumePace}x`);
-  if (spread != null && spread > rules.maxSpreadPct) fails.push(`spread ${spread}% over ${rules.maxSpreadPct}%`);
+  const fixes: { key: keyof ScoreRules; value: number; label: string }[] = [];
+  if (move != null && move < rules.min24hMove) {
+    const value = Math.floor(move * 10) / 10;
+    fails.push(`${moveLabel} ${move}% under ${rules.min24hMove}%`);
+    fixes.push({ key: 'min24hMove', value, label: `Allow ${value}% moves` });
+  }
+  if (move != null && move > 20) fails.push(`${moveLabel} ${move}% over the 20% cap`);
+  if (pace != null && pace < rules.minVolumePace) {
+    const value = Math.floor(pace * 10) / 10;
+    fails.push(`volume ${pace}x under ${rules.minVolumePace}x`);
+    fixes.push({ key: 'minVolumePace', value, label: `Allow ${value}x volume` });
+  }
+  if (spread != null && spread > rules.maxSpreadPct) {
+    const value = Math.ceil(spread * 10) / 10;
+    fails.push(`spread ${spread}% over ${rules.maxSpreadPct}%`);
+    fixes.push({ key: 'maxSpreadPct', value, label: `Allow ${value}% spread` });
+  }
   if (coverage != null && coverage < 2) fails.push(`fees eat it (coverage ${coverage}x)`);
+  if (tooBig) fails.push('last size was too big');
+  if (move == null && pace == null && spread == null) fails.push('scan has no numbers yet');
   let score = 0;
   if (move != null) score += move >= rules.min24hMove && move <= 20 ? move : -Math.abs(move);
   if (pace != null) score += pace >= rules.minVolumePace ? pace * 10 : -(rules.minVolumePace - pace) * 20;
   if (spread != null) score -= Math.max(0, spread - rules.maxSpreadPct) * 8;
   if (coverage != null && coverage < 2) score -= 30;
-  if (fails.length === 0) score += 50;
-  return { token: row.token || '?', move, pace, spread, coverage, fails, score, pass: fails.length === 0 };
+  if (fails.length === 0 && (move != null || pace != null || spread != null)) score += 50;
+  return {
+    token: row.token || '?',
+    move, pace, spread, coverage, fails, fixes, score,
+    pass: fails.length === 0 && (move != null || pace != null || spread != null),
+  };
 }
 
 const WALLET = 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71';
@@ -447,6 +468,7 @@ export function TradingDeskPanel() {
         const scored = [...scanReasons].map(r => scoreToken(r, rules)).sort((a, b) => Number(b.pass) - Number(a.pass) || b.score - a.score);
         const best = scored[0];
         const walletBlocked = drawdownLift > 0 && xrpBal > 0 && xrpBal < drawdownLift;
+        const fix = best?.fixes?.[0];
         const setRule = (key: keyof ScoreRules, value: number) => {
           const next = { ...rules, [key]: value };
           setRules(next);
@@ -465,15 +487,25 @@ export function TradingDeskPanel() {
                 <div className="text-amber-300 text-sm">{best.fails[0]}</div>
               </div>
             )}
-            <div className="grid grid-cols-3 gap-2 mt-3">
-              <label className="text-xs text-cyan-200">Min 24h %
-                <input type="number" value={rules.min24hMove} onChange={(e) => setRule('min24hMove', Number(e.target.value))} className="mt-1 w-full bg-slate-800 border border-cyan-700 rounded-lg px-2 py-1.5 text-sm text-white" />
+            {best && !walletBlocked && (
+              <div className="flex flex-wrap gap-2 mt-3">
+                {!best.pass && fix && (
+                  <button type="button" onClick={() => setRule(fix.key, fix.value)} className={btn}>{fix.label}</button>
+                )}
+                {best.pass && (
+                  <button type="button" disabled={preparing} onClick={() => { setPreparing(true); postControl('prepare', 'buy', { token: best.token }).finally(() => setPreparing(false)); notify('Buy prepared', best.token); }} className={btn}>Buy {best.token}</button>
+                )}
+              </div>
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3">
+              <label className="text-xs text-cyan-200">Min move %
+                <input type="number" step="0.1" value={rules.min24hMove} onChange={(e) => setRule('min24hMove', Number(e.target.value))} className="mt-1 w-full bg-slate-800 border border-cyan-700 rounded-lg px-2 py-2 text-base text-white" />
               </label>
               <label className="text-xs text-cyan-200">Min volume
-                <input type="number" step="0.1" value={rules.minVolumePace} onChange={(e) => setRule('minVolumePace', Number(e.target.value))} className="mt-1 w-full bg-slate-800 border border-cyan-700 rounded-lg px-2 py-1.5 text-sm text-white" />
+                <input type="number" step="0.1" value={rules.minVolumePace} onChange={(e) => setRule('minVolumePace', Number(e.target.value))} className="mt-1 w-full bg-slate-800 border border-cyan-700 rounded-lg px-2 py-2 text-base text-white" />
               </label>
               <label className="text-xs text-cyan-200">Max spread %
-                <input type="number" step="0.1" value={rules.maxSpreadPct} onChange={(e) => setRule('maxSpreadPct', Number(e.target.value))} className="mt-1 w-full bg-slate-800 border border-cyan-700 rounded-lg px-2 py-1.5 text-sm text-white" />
+                <input type="number" step="0.1" value={rules.maxSpreadPct} onChange={(e) => setRule('maxSpreadPct', Number(e.target.value))} className="mt-1 w-full bg-slate-800 border border-cyan-700 rounded-lg px-2 py-2 text-base text-white" />
               </label>
             </div>
           </div>
