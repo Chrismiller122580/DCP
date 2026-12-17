@@ -141,8 +141,6 @@ export function TradingDeskPanel() {
   const [pnlMode, setPnlMode] = useState<'xrp' | 'pct'>('xrp');
   const [showUsd, setShowUsd] = useState(false);
   const [xrpUsd, setXrpUsd] = useState<number | null>(null);
-  const [names, setNames] = useState<string[]>([]);
-  const [nameDraft, setNameDraft] = useState('');
   const [agreement, setAgreement] = useState<any>(null);
   const [expirySec, setExpirySec] = useState<number | null>(null);
   const [notifEnabled, setNotifEnabled] = useState(false);
@@ -503,31 +501,6 @@ export function TradingDeskPanel() {
     return () => { cancel = true; };
   }, [scanKey, rules.min24hMove, rules.minVolumePace, rules.maxSpreadPct]);
 
-  const saveNames = async (next: string[]) => {
-    const unique = [...new Set(next.map(n => n.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12)).filter(Boolean))].slice(0, 40);
-    setNames(unique);
-    const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
-    const res = await fetch('/api/v1/trading/universe', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
-      body: JSON.stringify({ tokens: unique }),
-    });
-    if (res.ok) setBuyNote(`Scanning ${unique.length} names.`);
-    else setBuyNote('The name list did not reach the bot.');
-  };
-
-  useEffect(() => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
-    fetch('/api/v1/trading/universe', { headers: { authorization: 'Bearer ' + token } })
-      .then(r => r.ok ? r.json() : null)
-      .then(d => {
-        if (!d || !Array.isArray(d.tokens)) return;
-        setNames(d.tokens);
-        if (!d.saved) saveNames(d.tokens);
-      })
-      .catch(() => {});
-  }, []);
-
   useEffect(() => {
     fetch('/api/v1/trading/xrp-usd').then(r => r.json()).then(d => {
       const n = Number(d?.usd);
@@ -759,18 +732,6 @@ export function TradingDeskPanel() {
       <div className="flex gap-2 mb-3">
         <button type="button" onClick={requestSuggestion} disabled={suggesting} className={btnSecondary}>{suggesting ? 'AI…' : 'AI'}</button>
         <button onClick={() => postControl('cleanup_trustlines', true)} className={btnSecondary}>Cleanup</button>
-      </div>
-      <div className="rounded-xl border border-cyan-900/40 bg-black/30 px-3 py-3 mb-3">
-        <div className="text-xs tracking-widest text-cyan-300 mb-2">NAMES</div>
-        <div className="flex flex-wrap gap-2">
-          {names.map(n => (
-            <button key={n} type="button" onClick={() => saveNames(names.filter(x => x !== n))} className="rounded-lg border border-cyan-900 bg-slate-900 px-2 py-1 text-sm text-cyan-100">{n} ×</button>
-          ))}
-        </div>
-        <form className="flex gap-2 mt-2" onSubmit={(e) => { e.preventDefault(); const n = nameDraft.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); if (!n || names.includes(n)) return; saveNames([...names, n]); setNameDraft(''); }}>
-          <input value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} placeholder="Add a name" className="flex-1 bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base text-white" />
-          <button type="submit" className={btnSecondary}>Add</button>
-        </form>
       </div>
       {(() => {
         const scored = [...scanReasons].map(r => scoreToken(r, rules)).sort((a, b) => Number(b.pass) - Number(a.pass) || b.score - a.score);
