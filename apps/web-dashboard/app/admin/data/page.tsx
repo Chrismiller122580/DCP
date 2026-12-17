@@ -33,6 +33,7 @@ export default function DataPage() {
   const [toDate, setToDate] = useState('');
   const [sweep, setSweep] = useState<any>(null);
   const [tokens, setTokens] = useState<string[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -190,8 +191,11 @@ export default function DataPage() {
               </div>
             )}
           </div>
-          <div className="text-cyan-300 text-sm mb-2">Trade history</div>
-          <div className="space-y-2">
+          <button type="button" onClick={() => setHistoryOpen(o => !o)} className="w-full flex justify-between items-center text-cyan-300 text-sm mb-2">
+            <span>Trade history</span>
+            <span className="text-xs text-cyan-200/50">{historyOpen ? '−' : '+'}</span>
+          </button>
+          {historyOpen && <div className="space-y-2">
             {filtered.map((tx: any) => (
               <a key={tx.hash} href={`https://livenet.xrpl.org/transactions/${tx.hash}`} target="_blank" rel="noreferrer"
                 className="block border border-cyan-950 rounded-xl p-3 text-xs">
@@ -206,7 +210,7 @@ export default function DataPage() {
               </a>
             ))}
             {!filtered.length && <div className="py-4 text-center text-cyan-200/40">No activity</div>}
-          </div>
+          </div>}
         </div>
 
         <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-3 sm:p-4">
