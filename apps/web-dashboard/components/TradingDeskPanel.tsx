@@ -115,9 +115,10 @@ export function TradingDeskPanel() {
   };
 
   const saveToServer = (partial: any) => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
     fetch('/api/v1/user/preferences', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'authorization': 'Bearer ' + (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || '' : '') },
+      headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
       body: JSON.stringify(partial),
     }).catch(() => {});
   };
