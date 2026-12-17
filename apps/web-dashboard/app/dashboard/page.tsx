@@ -290,7 +290,7 @@ export default function DCPMerchantDashboard() {
             <div className="dcp-badge dcp-badge-cyan">Multi-coin • Non-custodial • KYC stub</div>
           </div>
 
-          <form onSubmit={createInvoice} className="grid grid-cols-1 md:grid-cols-5 gap-4">
+          <form id="create-invoice" onSubmit={createInvoice} className="grid grid-cols-1 md:grid-cols-5 gap-4">
             <div className="md:col-span-2">
               <label className="label-dcp">Coin / Chain</label>
               <select
@@ -429,7 +429,11 @@ export default function DCPMerchantDashboard() {
                 <tr><td colSpan={6} className="px-6 py-12 text-center text-zinc-500">Loading invoices…</td></tr>
               )}
               {!loading && invoices.length === 0 && (
-                <tr><td colSpan={6} className="px-6 py-12 text-center text-zinc-500">No invoices yet. Create one above.</td></tr>
+                <tr><td colSpan={6} className="px-6 py-12 text-center">
+                  <div className="text-zinc-400 mb-3">No invoices yet</div>
+                  <div className="text-xs text-zinc-500 mb-4">Create your first invoice using the form above, or click below to scroll to it.</div>
+                  <button type="button" onClick={() => document.getElementById('create-invoice')?.scrollIntoView({ behavior: 'smooth' })} className="btn btn-primary text-sm">Create invoice</button>
+                </td></tr>
               )}
               {invoices.map((inv) => (
                 <tr key={inv.id} className="cursor-pointer" onClick={() => openInvoice(inv)}>
