@@ -26,6 +26,7 @@ export function TradingDeskPanel() {
   const [mode, setMode] = useState<'auto' | 'exits' | 'paused'>('auto');
   const [sweepPct, setSweepPct] = useState(50);
   const [floorXrp, setFloorXrp] = useState(1000);
+  const [drawdownLift, setDrawdownLift] = useState(1000);
   const [sweepLocked, setSweepLocked] = useState(false);
   const [floorLocked, setFloorLocked] = useState(false);
   const [dailyLossLimit, setDailyLossLimit] = useState(8);
@@ -415,6 +416,14 @@ export function TradingDeskPanel() {
               <select value={intervalMin} onChange={(e) => { const v = Number(e.target.value); setIntervalMin(v); postControl('interval_min', v); saveToServer({ intervalMin: v }); }} className="bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base text-white">
                 <option value={15}>15 minutes</option><option value={30}>30 minutes</option><option value={60}>1 hour</option><option value={240}>4 hours</option>
               </select>
+            </label>
+            <label className="flex flex-col gap-1 mt-3">
+              <span className="text-sm text-cyan-200">Drawdown pause lifts above</span>
+              <div className="flex items-center gap-2">
+                <input type="number" min={0} value={drawdownLift} onChange={(e) => { const v = Number(e.target.value); setDrawdownLift(v); saveToServer({ drawdownLiftXrp: v }); fetch('/api/v1/trading/prepare', { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + (localStorage.getItem('adminToken') || 'temp-admin-token') }, body: JSON.stringify({ drawdown: { liftXrp: v } }) }).catch(() => {}); }} className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base text-white" />
+                <span className="text-cyan-200 text-sm">XRP</span>
+              </div>
+              <span className="text-xs text-cyan-200/60">Bot pauses entries when wallet is below this. Set to 0 to disable.</span>
             </label>
           </div>
 
