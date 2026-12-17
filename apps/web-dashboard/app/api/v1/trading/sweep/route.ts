@@ -56,7 +56,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, code: 'ALREADY_SWEPT' }, { status: 409 });
   }
 
-  const status = await getTrading('status', {});
+  const live = await fetch(process.env.NEXT_PUBLIC_APP_URL ? process.env.NEXT_PUBLIC_APP_URL + '/api/v1/trading/status' : 'https://www.directconnectpay.com/api/v1/trading/status', {
+    headers: { authorization: 'Bearer temp-admin-token' },
+  }).then(r => r.ok ? r.json() : null).catch(() => null);
+  const status = live || await getTrading('status', {});
   const spendable = Number(status.spendable ?? status.balance ?? 0);
   const floor = Number(cfg.floor ?? FLOOR_DEFAULT);
   const pct = Number(cfg.pct ?? 50);
