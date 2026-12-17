@@ -1,5 +1,5 @@
 export const TRADING_WALLET = 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71';
-export const STABLECOINS = new Set(['RLUSD', 'USDC', 'USDT', 'USD', 'CNY']);
+export const STABLECOINS = new Set(['USDC', 'USDT', 'USD', 'CNY']);
 
 export type SignRequest = {
   kind: 'entry' | 'exit' | 'trustset_add' | 'trustset_remove';
