@@ -304,7 +304,7 @@ export function TradingDeskPanel() {
         <div className="flex items-center justify-center gap-2 mb-3 text-xs">
           <span className={`inline-block w-2 h-2 rounded-full ${scanning ? 'bg-cyan-400 animate-pulse' : 'bg-cyan-700'}`} />
           <span className="text-cyan-300/80">
-            {scanning ? 'Scanning XRPL…' : '{nextScan ? `Live · next scan ${new Date(nextScan).toLocaleTimeString()}` : 'Live · next scan soon'}'}
+            {scanning ? 'Scanning XRPL…' : (nextScan ? `Live · next scan ${new Date(nextScan).toLocaleTimeString()}` : 'Live · next scan soon')}
           </span>
           {scanning && (
             <span className="flex gap-0.5">
