@@ -71,7 +71,7 @@ export default function DataPage() {
   }, []);
 
   const txs = data?.transactions || [];
-  const tokens = useMemo(() => Array.from(new Set(txs.map((t: any) => t.token).filter(Boolean))), [txs]);
+  const txTokens = useMemo(() => Array.from(new Set(txs.map((t: any) => t.token).filter(Boolean))), [txs]);
 
   const filtered = useMemo(() => txs.filter((tx: any) => {
     if (typeFilter !== 'all' && tx.type !== typeFilter) return false;
@@ -177,7 +177,7 @@ export default function DataPage() {
           </select>
           <select value={tokenFilter} onChange={e => setTokenFilter(e.target.value)} className="bg-black/40 border border-cyan-800 rounded px-2 py-1 text-sm">
             <option value="all">All tokens</option>
-            {tokens.map((t: any) => <option key={t} value={t}>{t}</option>)}
+            {txTokens.map((t: any) => <option key={t} value={t}>{t}</option>)}
           </select>
           <label className="text-xs text-cyan-200/70 flex flex-col">
             From
