@@ -102,7 +102,7 @@ export default function DataPage() {
   const sells = trades.filter((t: any) => t.type === 'Sell').length;
   const volume = trades.reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
   const coins = Array.from(new Set(trades.map((t: any) => t.token).filter(Boolean)));
-  const txTokens = useMemo(() => Array.from(new Set(txs.map((t: any) => t.token).filter(Boolean))).sort(), [txs]);
+  const txTokens = useMemo(() => Array.from(new Set(txs.map((t: any) => t.token).filter(Boolean))) as string[], [txs]);
 
   const pnl = status?.netPnl ?? status?.net_trading_pnl_xrp ?? 0;
 
