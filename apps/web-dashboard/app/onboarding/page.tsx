@@ -20,11 +20,22 @@ export default function OnboardingPage() {
   const [error, setError] = useState<string | null>(null);
   const [apiKey, setApiKey] = useState<string | null>(null);
   const [merchantId, setMerchantId] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   function nextStep() {
     setError(null);
-    if (step === 0 && (!name.trim() || !email.trim())) {
-      setError('Business name and email are required.');
+    if (step === 0) {
+      if (!name.trim() || !email.trim()) {
+        setError('Business name and email are required.');
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+        setError('Enter a valid email address.');
+        return;
+      }
+    }
+    if (step === 1 && !skipWebhook && webhookUrl.trim() && !webhookUrl.trim().startsWith('http')) {
+      setError('Webhook URL must start with http:// or https://');
       return;
     }
     setStep((s) => Math.min(s + 1, STEPS.length - 1));
@@ -60,7 +71,11 @@ export default function OnboardingPage() {
   }
 
   function copyKey() {
-    if (apiKey) navigator.clipboard.writeText(apiKey);
+    if (!apiKey) return;
+    navigator.clipboard.writeText(apiKey).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
   }
 
   return (
@@ -202,7 +217,7 @@ export default function OnboardingPage() {
                 <div className="text-xs text-dcp-teal/70 uppercase tracking-wider mb-2">Your API key</div>
                 <div className="mono text-sm break-all text-white">{apiKey}</div>
                 <button type="button" onClick={copyKey} className="btn btn-secondary text-xs mt-4">
-                  Copy to clipboard
+                  {copied ? 'Copied' : 'Copy to clipboard'}
                 </button>
               </div>
               <ul className="mt-6 text-sm text-zinc-400 space-y-2 list-disc list-inside">
