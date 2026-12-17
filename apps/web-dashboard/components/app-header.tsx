@@ -20,6 +20,40 @@ export function AppHeader({ subtitle = 'MERCHANT DASHBOARD', active = 'dashboard
   const isAdmin = active === 'admin';
 
   useEffect(() => {
+    if (!isAdmin) return;
+    let stop = false;
+    const look = async () => {
+      const [reasons, lines] = await Promise.all([
+        fetch('/api/v1/trading/scan-reasons').then(r => r.ok ? r.json() : []).catch(() => []),
+        fetch('/api/v1/trading/lines').then(r => r.ok ? r.json() : []).catch(() => []),
+      ]);
+      if (stop || !Array.isArray(reasons) || !Array.isArray(lines)) return;
+      const held = new Set(lines.map((l: any) => String(l.token || '').toUpperCase()));
+      const missing = [...new Set(reasons.map((r: any) => String(r.token || '').toUpperCase()).filter((t: string) => t && t !== 'XRP' && !held.has(t)))] as string[];
+      let told: string[] = [];
+      try { told = JSON.parse(localStorage.getItem('dcp-no-line') || '[]'); } catch {}
+      const fresh = missing.filter(t => !told.includes(t));
+      try { localStorage.setItem('dcp-no-line', JSON.stringify([...new Set([...told.filter(t => missing.includes(t)), ...fresh])])); } catch {}
+      if (!fresh.length) return;
+      const title = 'No trust line';
+      const body = fresh.join(', ') + (fresh.length === 1 ? ' was researched and has no trust line.' : ' were researched and have no trust line.');
+      try {
+        const hist = JSON.parse(localStorage.getItem('dcp-notifs') || '[]');
+        if (!(hist[0] && hist[0].title === title && hist[0].body === body)) {
+          hist.unshift({ title, body, at: new Date().toISOString() });
+          localStorage.setItem('dcp-notifs', JSON.stringify(hist.slice(0, 50)));
+        }
+      } catch {}
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        new Notification(title, { body });
+      }
+    };
+    look();
+    const id = setInterval(look, 20000);
+    return () => { stop = true; clearInterval(id); };
+  }, [isAdmin]);
+
+  useEffect(() => {
     setMerchantName(getStoredMerchantName());
     if (isAdmin) {
       fetch('/api/v1/user/preferences', {
