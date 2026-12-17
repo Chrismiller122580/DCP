@@ -97,6 +97,15 @@ function suggestRules(rows: { token: string; move: number | null; pace: number |
 }
 
 const WALLET = 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71';
+const PROCEEDS = 'rDBKBf4sZ1gfkZ82jzKHzjVhssnEcNcesw';
+
+function currencyCode(c: string) {
+  if (!c || c.length <= 3) return c;
+  try {
+    const bytes = c.match(/.{2}/g)?.map(h => parseInt(h, 16)) || [];
+    return String.fromCharCode(...bytes).replace(/\0/g, '').trim() || c;
+  } catch { return c; }
+}
 const PREF_KEY = 'dcp-trading-prefs';
 
 function loadPrefs() {
@@ -152,6 +161,8 @@ export function TradingDeskPanel() {
   const [aiAdvice, setAiAdvice] = useState<Advice | null>(null);
   const [vote, setVote] = useState('');
   const [scanning, setScanning] = useState(false);
+  const [ledgerLive, setLedgerLive] = useState(false);
+  const ledgerRef = useRef<{ on: boolean; balance?: number; spendable?: number; reserve?: number }>({ on: false });
   const [nextScan, setNextScan] = useState<string | null>(null);
   const [proceedsBalance, setProceedsBalance] = useState<number | null>(null);
   const [proceedsLast, setProceedsLast] = useState<{amount?: number; day?: string} | null>(null);
@@ -359,7 +370,11 @@ export function TradingDeskPanel() {
       const s = await fetch('/api/v1/trading/status', {
         headers: { authorization: 'Bearer ' + statusToken },
       }).then(r => r.ok ? r.json() : null).catch(() => null);
-      if (s && s.balance != null) setStatus(s);
+      if (s && s.balance != null) setStatus((prev) => {
+        const live = ledgerRef.current;
+        if (!live.on || live.balance == null) return s;
+        return { ...s, balance: live.balance, spendable: live.spendable, reserve_xrp: live.reserve, total_wallet_value_xrp: live.balance, total_xrp_balance: live.balance, xrp_balance: live.balance, spendable_xrp: live.spendable };
+      });
 
       const link = await fetch('/api/v1/trading/latest-sign').then(r => r.json()).catch(() => null);
       if (link?.url && link.url !== lastSignUrl.current) {
@@ -372,7 +387,7 @@ export function TradingDeskPanel() {
       const pos = await fetch('/api/v1/trading/positions').then(r => r.json()).catch(() => null);
       if (Array.isArray(pos) && pos.length > 0) setPositions(pos);
       const ln = await fetch('/api/v1/trading/lines').then(r => r.json()).catch(() => []);
-      if (Array.isArray(ln)) setLines(ln);
+      if (Array.isArray(ln) && !ledgerRef.current.on) setLines(ln);
 
       const txs = await fetch('/api/v1/trading/transactions').then(r => r.json()).catch(() => []);
       setRecentTx(Array.isArray(txs) ? txs : []);
@@ -391,7 +406,7 @@ export function TradingDeskPanel() {
           try { localStorage.setItem('dcp-sweep-seen', stamp); } catch {}
           notify('Sweep completed', sweep.lastAmount + ' XRP swept');
         }
-        setProceedsBalance(sweep.proceedsBalance ?? null);
+        if (!ledgerRef.current.on) setProceedsBalance(sweep.proceedsBalance ?? null);
         setProceedsLast(sweep.lastAmount != null ? { amount: sweep.lastAmount, day: sweep.lastDay } : null);
       }
       const scan = await fetch('/api/v1/trading/scan', { headers: { authorization: 'Bearer ' + token } }).then(r => r.ok ? r.json() : null).catch(() => null);
@@ -400,10 +415,90 @@ export function TradingDeskPanel() {
       setScanning(false);
     };
     load();
-    const id = setInterval(load, 8000);
+    const id = setInterval(load, 30000);
     const tick = setInterval(() => setExpirySec(s => s != null && s > 0 ? s - 1 : s), 1000);
     return () => { clearInterval(id); clearInterval(tick); };
   }, [notifEnabled]);
+
+  useEffect(() => {
+    const reserves = { base: 1, inc: 0.2 };
+    let ws: WebSocket | null = null;
+    let closed = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const ask = (socket: WebSocket) => {
+      socket.send(JSON.stringify({ command: 'account_info', account: WALLET, ledger_index: 'validated' }));
+      socket.send(JSON.stringify({ command: 'account_info', account: PROCEEDS, ledger_index: 'validated' }));
+      socket.send(JSON.stringify({ command: 'account_lines', account: WALLET, ledger_index: 'validated', limit: 400 }));
+    };
+    const applyBalance = (account: string, drops: number, owners: number) => {
+      const bal = drops / 1e6;
+      if (account === PROCEEDS) { setProceedsBalance(bal); return; }
+      const reserve = reserves.base + reserves.inc * owners;
+      const spendable = Math.max(0, bal - reserve);
+      ledgerRef.current = { on: true, balance: bal, spendable, reserve };
+      setLedgerLive(true);
+      setStatus((prev) => ({ ...(prev || {}), balance: bal, spendable, reserve_xrp: reserve, total_wallet_value_xrp: bal, total_xrp_balance: bal, xrp_balance: bal, spendable_xrp: spendable }));
+    };
+    const open = () => {
+      if (closed) return;
+      ws = new WebSocket('wss://xrplcluster.com');
+      ws.onopen = () => {
+        ws?.send(JSON.stringify({ command: 'subscribe', accounts: [WALLET, PROCEEDS] }));
+        ws?.send(JSON.stringify({ command: 'server_info' }));
+        if (ws) ask(ws);
+      };
+      ws.onmessage = (ev) => {
+        let msg: any;
+        try { msg = JSON.parse(ev.data); } catch { return; }
+        const ledger = msg.result?.info?.validated_ledger;
+        if (ledger?.reserve_base_xrp != null) {
+          reserves.base = Number(ledger.reserve_base_xrp);
+          reserves.inc = Number(ledger.reserve_inc_xrp);
+        }
+        const account = msg.result?.account_data;
+        if (account?.Balance != null) applyBalance(account.Account, Number(account.Balance), Number(account.OwnerCount || 0));
+        if (Array.isArray(msg.result?.lines)) {
+          setLines(msg.result.lines.map((l: any) => ({ token: currencyCode(String(l.currency || '')), amount: l.balance, issuer: l.account })));
+        }
+        if (msg.type === 'transaction' && ws?.readyState === WebSocket.OPEN) ask(ws);
+      };
+      ws.onclose = () => {
+        setLedgerLive(false);
+        ledgerRef.current = { ...ledgerRef.current, on: false };
+        if (!closed) timer = setTimeout(open, 2000);
+      };
+      ws.onerror = () => ws?.close();
+    };
+    open();
+    return () => { closed = true; clearTimeout(timer); ws?.close(); };
+  }, []);
+
+  useEffect(() => {
+    let closed = false;
+    let es: EventSource | null = null;
+    let timer: ReturnType<typeof setTimeout>;
+    const open = () => {
+      if (closed) return;
+      const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+      es = new EventSource('/api/v1/trading/live?token=' + encodeURIComponent(token));
+      es.addEventListener('book', (ev) => {
+        const data = JSON.parse((ev as MessageEvent).data);
+        if (data.status) {
+          setStatus((prev) => {
+            const live = ledgerRef.current;
+            if (!live.on || live.balance == null) return { ...(prev || {}), ...data.status };
+            return { ...data.status, balance: live.balance, spendable: live.spendable, reserve_xrp: live.reserve, total_wallet_value_xrp: live.balance, total_xrp_balance: live.balance, xrp_balance: live.balance, spendable_xrp: live.spendable };
+          });
+        }
+        if (Array.isArray(data.reasons)) setScanReasons(data.reasons);
+      });
+      const again = (wait: number) => { es?.close(); if (!closed) timer = setTimeout(open, wait); };
+      es.addEventListener('end', () => again(300));
+      es.onerror = () => again(2000);
+    };
+    open();
+    return () => { closed = true; clearTimeout(timer); es?.close(); };
+  }, []);
 
   const postControl = async (action: string, value: any, extra?: Record<string, any>) => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
@@ -625,9 +720,9 @@ export function TradingDeskPanel() {
       </div>
       {mode !== 'paused' && (
         <div className="flex items-center justify-center gap-3 mb-4 text-sm">
-          <span className={`inline-block w-2 h-2 rounded-full ${scanning ? 'bg-cyan-400 animate-pulse' : 'bg-cyan-700'}`} />
+          <span className={`inline-block w-2 h-2 rounded-full ${ledgerLive ? 'bg-cyan-400 animate-pulse' : 'bg-cyan-700'}`} />
           <span className="text-cyan-300/80">
-            {scanning ? 'Scanning XRPL…' : (nextScan ? `Live · next scan ${new Date(nextScan).toLocaleTimeString()}` : 'Live · next scan soon')}
+            {ledgerLive ? 'Ledger live' : (scanning ? 'Connecting…' : (nextScan ? `Next scan ${new Date(nextScan).toLocaleTimeString()}` : 'Connecting…'))}
           </span>
           {scanning && (
             <span className="flex gap-0.5">
