@@ -131,6 +131,29 @@ export default function AdminSettingsPage() {
               <div className="text-sm text-cyan-200/60">Desk evaluates scans against these. Bot only executes.</div>
             </div>
 
+            
+            <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-5 space-y-4">
+              <div className="text-lg text-cyan-100 font-medium">Entry rules</div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="text-sm text-cyan-200">Max drawdown %</label>
+                  <input type="number" min={0} max={50} defaultValue={prefs.maxDrawdownPct ?? 12} onBlur={(e) => save({ maxDrawdownPct: Number(e.target.value) })}
+                    className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1" />
+                </div>
+                <div>
+                  <label className="text-sm text-cyan-200">Min volume pace</label>
+                  <input type="number" step="0.1" min={0} defaultValue={prefs.minVolumePace ?? 1.0} onBlur={(e) => save({ minVolumePace: Number(e.target.value) })}
+                    className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1" />
+                </div>
+                <div>
+                  <label className="text-sm text-cyan-200">Min 24h move %</label>
+                  <input type="number" min={-50} max={100} defaultValue={prefs.min24hMove ?? 3} onBlur={(e) => save({ min24hMove: Number(e.target.value) })}
+                    className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1" />
+                </div>
+              </div>
+              <div className="text-sm text-cyan-200/60">Desk evaluates scans against these. Bot only executes.</div>
+            </div>
+
             <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-5 space-y-3">
               <div className="text-lg text-cyan-100 font-medium">Alerts</div>
               <label className="flex items-center gap-2 text-sm">
