@@ -716,7 +716,7 @@ export function TradingDeskPanel() {
             <button type="button" onClick={tellBot} className={btn}>Tell the bot</button>
             <button type="button" onClick={askBot} className={btnSecondary}>Ask the bot</button>
           </div>
-          <div className="text-xs text-amber-100/70 mt-2">Tell sends your numbers as the order. Ask copies the bot’s limits so the two match.</div>
+          <div className="text-xs text-amber-100/70 mt-2">Use these, or Tell the bot, sends these numbers. The card stays until the bot’s next scan uses them.</div>
         </div>
       )}
       {agreement && agreement.conflicts?.length === 0 && (
@@ -772,20 +772,28 @@ export function TradingDeskPanel() {
               if (!idea) return null;
               const tone = idea.rating >= 4 ? 'bg-emerald-400' : idea.rating <= 2 ? 'bg-red-400' : 'bg-amber-300';
               const toneText = idea.rating >= 4 ? 'text-emerald-400' : idea.rating <= 2 ? 'text-red-300' : 'text-amber-200';
-              const apply = () => {
+              const apply = async () => {
                 const next = { ...rules, min24hMove: idea.min24hMove, minVolumePace: idea.minVolumePace, maxSpreadPct: idea.maxSpreadPct };
                 setRules(next);
                 saveToServer({ min24hMove: next.min24hMove, minVolumePace: next.minVolumePace, maxSpreadPct: next.maxSpreadPct });
-                sendPlayback({ rules: next });
                 setVote('up');
                 const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+                const res = await fetch('/api/v1/trading/agreement', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
+                  body: JSON.stringify({ action: 'tell', rules: next, riskLevel, mode, intervalMin }),
+                });
+                const data = await res.json().catch(() => null);
+                if (data) setAgreement(data);
                 fetch('/api/v1/trading/suggestions', {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
                   body: JSON.stringify({ mode, riskLevel, intervalMin, reason: idea.reason, decision: 'accepted', market: { ...idea, vote: 'up' } }),
                 }).catch(() => {});
-                setBuyNote(`Rules saved (${idea.min24hMove}% · ${idea.minVolumePace}x · ${idea.maxSpreadPct}%). This did not buy. Tap Buy ${idea.token}.`);
-                notify('Rules saved', 'Tap Buy to place the order');
+                const line = `Told the bot: move ${next.min24hMove}%, volume ${next.minVolumePace}x, spread ${next.maxSpreadPct}%.`;
+                setBuyNote(res.ok ? line : 'Those numbers did not reach the bot.');
+                setLastAction(new Date().toLocaleTimeString() + ' rules sent to the bot');
+                notify('Rules sent to the bot', `${next.min24hMove}% · ${next.minVolumePace}x · ${next.maxSpreadPct}%`);
               };
               const reject = () => {
                 setVote('down');
