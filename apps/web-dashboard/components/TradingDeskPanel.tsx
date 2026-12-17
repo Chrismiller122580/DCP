@@ -291,8 +291,7 @@ export function TradingDeskPanel() {
           {notifEnabled ? 'Notifications on' : 'Enable notifications'}
         </button>
       </div>
-      <p className="text-cyan-200/70 text-base mb-4">Monitor positions, risk, and sign trades.</p>
-
+      
       <div className="flex items-center gap-2 mb-4 text-sm">
         <span className="text-cyan-300/70">Trading wallet</span>
         <code className="text-cyan-200 text-xs">{showWallet ? WALLET : WALLET.slice(0, 8) + '…' + WALLET.slice(-6)}</code>
@@ -320,6 +319,19 @@ export function TradingDeskPanel() {
           )}
         </div>
       )}
+      <div className="grid grid-cols-2 gap-2 mb-3">
+        <div className="rounded-xl bg-black/40 border border-cyan-800/40 p-3">
+          <div className="text-sm text-cyan-300/80">Net P&L</div>
+          <div className={`text-2xl font-semibold ${pnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{pnl >= 0 ? '+' : ''}{pnl.toFixed(2)} XRP</div>
+          <div className="text-sm text-cyan-200/70 mt-1">Goal {goal} · {progress.toFixed(0)}%</div>
+        </div>
+        <div className="rounded-xl bg-black/40 border border-cyan-800/40 p-3">
+          <div className="text-sm text-cyan-300/80">Proceeds</div>
+          <div className="text-2xl font-semibold text-cyan-100">{proceedsBalance != null ? proceedsBalance.toFixed(0) : '—'} XRP</div>
+          <div className="text-sm text-cyan-200/70 mt-1">{proceedsLast?.amount != null ? `Last ${proceedsLast.amount}` : 'No sweep yet'}</div>
+        </div>
+      </div>
+
       {suggestion && (
         <div className="rounded-2xl px-4 py-4 mb-3 border border-cyan-400/60 bg-cyan-950/40">
           <div className="text-sm tracking-widest text-cyan-300">AI SUGGESTION</div>
@@ -373,7 +385,7 @@ export function TradingDeskPanel() {
               <span className="text-cyan-300/70">Floor</span>
               <input type="number" min={0} value={floorXrp} disabled={controlsLocked} onChange={(e) => { const v = Number(e.target.value); setFloorXrp(v); postControl('floor_xrp', v, { floorXrp: v }); saveToServer({ floorXrp: v }); fetch('/api/v1/trading/sweep', { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + (localStorage.getItem('adminToken') || 'temp-admin-token') }, body: JSON.stringify({ floor: v }) }).catch(() => {}); }} className="w-24 bg-black/40 border border-cyan-800 rounded px-2 py-1 disabled:opacity-40" />
               <span>XRP</span>
-              <span className="text-cyan-200/50">0% keeps all. 100% sweeps all above the floor.</span>
+              
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span>Daily loss limit</span>
@@ -410,7 +422,7 @@ export function TradingDeskPanel() {
       </Section>
 
       <Section id="scan" title="Last Scan Reasons">
-        <ul className="text-xs text-cyan-100/70 space-y-1">
+        <ul className="text-sm text-cyan-100 space-y-1">
           {visibleScans.map((r, i) => <li key={i} className={r.passed ? 'text-cyan-300' : ''}>{r.token}: {r.reason}</li>)}
         </ul>
         {scanReasons.length > 4 && (
