@@ -31,12 +31,17 @@ export default function DataPage() {
   const [tokenFilter, setTokenFilter] = useState('all');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [sweep, setSweep] = useState<any>(null);
 
   useEffect(() => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || '' : '';
     fetch('/api/v1/trading/activity', { headers: { authorization: 'Bearer ' + token } })
       .then(r => r.ok ? r.json() : null)
       .then(d => { if (d) setData(d); })
+      .catch(() => {});
+    fetch('/api/v1/trading/sweep', { headers: { authorization: 'Bearer ' + token } })
+      .then(r => r.ok ? r.json() : null)
+      .then(s => { if (s) setSweep(s); })
       .catch(() => {});
   }, []);
 
@@ -90,6 +95,33 @@ export default function DataPage() {
             <div className="text-xs text-cyan-300/70">Ledger txs</div>
             <div className="text-xl">{m.txCount || 0}</div>
           </div>
+        </div>
+
+        <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-4 mb-4">
+          <div className="text-cyan-300 text-sm mb-2">Proceeds Fund</div>
+          <div className="grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <div className="text-cyan-200/60">Current balance</div>
+              <div className="text-lg text-cyan-100">{sweep?.proceedsBalance != null ? Number(sweep.proceedsBalance).toFixed(2) + ' XRP' : '—'}</div>
+            </div>
+            <div>
+              <div className="text-cyan-200/60">Wallet</div>
+              <div className="text-cyan-200 break-all">{sweep?.proceeds || '—'}</div>
+            </div>
+            <div>
+              <div className="text-cyan-200/60">Last sweep</div>
+              <div>{sweep?.lastAmount != null ? sweep.lastAmount + ' XRP on ' + (sweep.lastDay || '—') : 'None yet'}</div>
+            </div>
+            <div>
+              <div className="text-cyan-200/60">Sweep settings</div>
+              <div>{sweep?.pct ?? '—'}% over {sweep?.floor ?? '—'} XRP @ {sweep?.time || '14:00'} ET</div>
+            </div>
+          </div>
+          {sweep?.lastHash && (
+            <a href={'https://livenet.xrpl.org/transactions/' + sweep.lastHash} target="_blank" rel="noreferrer" className="text-xs text-cyan-400 underline mt-2 inline-block">
+              Last sweep tx
+            </a>
+          )}
         </div>
 
         <div className="flex flex-wrap gap-2 mb-3 items-end">
