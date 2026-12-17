@@ -11,9 +11,17 @@ export default function AdminSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
   const [loading, setLoading] = useState(true);
+  const [connections, setConnections] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const token = () => (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token');
+
+  useEffect(() => {
+    fetch('/api/v1/admin/connections', { headers: { authorization: 'Bearer ' + token() } })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d?.connections) setConnections(d.connections); })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     fetch('/api/v1/user/preferences', { headers: { authorization: 'Bearer ' + token() } })
@@ -152,6 +160,20 @@ export default function AdminSettingsPage() {
                 </div>
               </div>
               <div className="text-sm text-cyan-200/60">Desk evaluates scans against these. Bot only executes.</div>
+            </div>
+
+            
+            <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-5 space-y-3">
+              <div className="text-lg text-cyan-100 font-medium">Connections</div>
+              {connections.length === 0 && <div className="text-sm text-cyan-200/60">Checking…</div>}
+              {connections.map((conn, i) => (
+                <div key={i} className="flex justify-between items-center py-2 border-b border-cyan-900/30">
+                  <span className="text-cyan-100">{conn.name}</span>
+                  <span className={conn.connected ? 'text-emerald-400' : 'text-red-400'}>
+                    {conn.connected ? 'Connected' : 'Not set'}
+                  </span>
+                </div>
+              ))}
             </div>
 
             <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-5 space-y-3">
