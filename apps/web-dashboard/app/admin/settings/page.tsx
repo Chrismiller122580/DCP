@@ -1,6 +1,7 @@
 'use client';
 
 import { notifySetting } from '@/lib/notifySetting';
+import { sendPlayback } from '@/lib/playback';
 
 import { useEffect, useState } from 'react';
 import { AppHeader } from '@/components/app-header';
@@ -39,6 +40,7 @@ export default function AdminSettingsPage() {
       setPrefs(data);
       setMsg('Saved');
       notifySetting('preferences', prefs, data);
+      sendPlayback(partial);
       setTimeout(() => setMsg(''), 2000);
     } catch (e: any) {
       setMsg(e.message || 'Save failed');
