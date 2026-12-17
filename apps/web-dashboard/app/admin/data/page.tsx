@@ -32,17 +32,32 @@ export default function DataPage() {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [sweep, setSweep] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || '' : '';
-    fetch('/api/v1/trading/activity', { headers: { authorization: 'Bearer ' + token } })
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d) setData(d); })
-      .catch(() => {});
-    fetch('/api/v1/trading/sweep', { headers: { authorization: 'Bearer ' + token } })
-      .then(r => r.ok ? r.json() : null)
-      .then(s => { if (s) setSweep(s); })
-      .catch(() => {});
+    const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
+    setLoading(true);
+    setError(null);
+
+    Promise.all([
+      fetch('/api/v1/trading/activity', { headers: { authorization: 'Bearer ' + token } })
+        .then(async r => {
+          if (!r.ok) throw new Error('activity ' + r.status);
+          return r.json();
+        }),
+      fetch('/api/v1/trading/sweep', { headers: { authorization: 'Bearer ' + token } })
+        .then(async r => {
+          if (!r.ok) throw new Error('sweep ' + r.status);
+          return r.json();
+        }),
+    ])
+      .then(([d, s]) => {
+        setData(d);
+        setSweep(s);
+      })
+      .catch(e => setError(e.message || 'Failed to load'))
+      .finally(() => setLoading(false));
   }, []);
 
   const txs = data?.transactions || [];
@@ -77,6 +92,9 @@ export default function DataPage() {
       <AppHeader subtitle="ADMIN PORTAL" active="admin" />
       <div className="max-w-3xl mx-auto px-4 py-6">
         <h1 className="text-2xl font-semibold mb-4">Data</h1>
+
+        {loading && <div className="text-cyan-300 text-sm mb-4">Loading…</div>}
+        {error && <div className="text-red-400 text-sm mb-4">Error: {error}</div>}
 
         <div className="grid grid-cols-2 gap-3 mb-4">
           <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-4">
