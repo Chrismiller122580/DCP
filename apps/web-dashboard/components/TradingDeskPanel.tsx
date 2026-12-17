@@ -28,7 +28,6 @@ export function TradingDeskPanel() {
   const [floorXrp, setFloorXrp] = useState(1000);
   const [drawdownLift, setDrawdownLift] = useState(1000);
   const [rules, setRules] = useState({ maxDrawdownPct: 12, minVolumePace: 1.0, min24hMove: 3 });
-  const [rules, setRules] = useState({ maxDrawdownPct: 12, minVolumePace: 1.0, min24hMove: 3 });
   const [sweepLocked, setSweepLocked] = useState(false);
   const [floorLocked, setFloorLocked] = useState(false);
   const [dailyLossLimit, setDailyLossLimit] = useState(8);
