@@ -163,7 +163,7 @@ export function TradingDeskPanel() {
       const s = await fetch('/api/v1/trading/status', {
         headers: { 'authorization': 'Bearer ' + (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || '' : '') },
       }).then(r => r.ok ? r.json() : null).catch(() => null);
-      setStatus(s);
+      if (s && s.balance != null) setStatus(s);
 
       const link = await fetch('/api/v1/trading/latest-sign').then(r => r.json()).catch(() => null);
       if (link?.url && link.url !== lastSignUrl.current) {
@@ -173,8 +173,8 @@ export function TradingDeskPanel() {
         if (link.expires) setExpirySec(Math.max(0, Math.floor((new Date(link.expires).getTime() - Date.now()) / 1000)));
       } else if (link?.url) setSignLink(link);
 
-      const pos = await fetch('/api/v1/trading/positions').then(r => r.json()).catch(() => []);
-      setPositions(Array.isArray(pos) ? pos : []);
+      const pos = await fetch('/api/v1/trading/positions').then(r => r.json()).catch(() => null);
+      if (Array.isArray(pos) && pos.length > 0) setPositions(pos);
 
       const txs = await fetch('/api/v1/trading/transactions').then(r => r.json()).catch(() => []);
       setRecentTx(Array.isArray(txs) ? txs : []);
