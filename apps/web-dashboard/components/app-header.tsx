@@ -9,9 +9,10 @@ import { useEffect, useState } from 'react';
 interface AppHeaderProps {
   subtitle?: string;
   active?: 'dashboard' | 'settings' | 'admin';
+  merchantsToggle?: { show: boolean; onToggle: () => void };
 }
 
-export function AppHeader({ subtitle = 'MERCHANT DASHBOARD', active = 'dashboard' }: AppHeaderProps) {
+export function AppHeader({ subtitle = 'MERCHANT DASHBOARD', active = 'dashboard', merchantsToggle }: AppHeaderProps) {
   const router = useRouter();
   const [merchantName, setMerchantName] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -67,6 +68,15 @@ export function AppHeader({ subtitle = 'MERCHANT DASHBOARD', active = 'dashboard
           {nav.map(item => (
             <Link key={item.href} href={item.href} className="text-dcp-teal hover:text-dcp-cyan">{item.label}</Link>
           ))}
+          {merchantsToggle && (
+            <button
+              type="button"
+              onClick={merchantsToggle.onToggle}
+              className="text-dcp-teal hover:text-dcp-cyan text-sm"
+            >
+              {merchantsToggle.show ? 'Hide' : 'Show'} Merchant & API
+            </button>
+          )}
           <button type="button" onClick={signOut} className="text-xs text-zinc-400">{displayName}</button>
         </nav>
 
@@ -92,6 +102,15 @@ export function AppHeader({ subtitle = 'MERCHANT DASHBOARD', active = 'dashboard
               {item.label}
             </Link>
           ))}
+          {merchantsToggle && (
+            <button
+              type="button"
+              onClick={() => { merchantsToggle.onToggle(); setMobileOpen(false); }}
+              className="block w-full text-left py-3 border-b border-cyan-900/30 text-dcp-cyan text-base"
+            >
+              {merchantsToggle.show ? 'Hide' : 'Show'} Merchant & API
+            </button>
+          )}
           <button type="button" onClick={signOut} className="block w-full text-left py-3 text-zinc-400 text-sm">
             Sign out ({displayName})
           </button>
