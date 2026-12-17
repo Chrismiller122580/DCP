@@ -90,32 +90,32 @@ export default function DataPage() {
   return (
     <div className="min-h-screen text-white">
       <AppHeader subtitle="ADMIN PORTAL" active="admin" />
-      <div className="max-w-3xl mx-auto px-4 py-6">
+      <div className="max-w-3xl mx-auto px-3 sm:px-4 py-4 sm:py-6">
         <h1 className="text-2xl font-semibold mb-4">Data</h1>
 
         {loading && <div className="text-cyan-300 text-sm mb-4">Loading…</div>}
         {error && <div className="text-red-400 text-sm mb-4">Error: {error}</div>}
 
-        <div className="grid grid-cols-2 gap-3 mb-4">
-          <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-4">
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 mb-3 sm:mb-4">
+          <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-3 sm:p-4">
             <div className="text-xs text-cyan-300/70">Balance</div>
             <div className="text-xl">{fmt(data?.balance)} XRP</div>
           </div>
-          <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-4">
+          <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-3 sm:p-4">
             <div className="text-xs text-cyan-300/70">Spendable</div>
             <div className="text-xl">{fmt(data?.spendable)} XRP</div>
           </div>
-          <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-4">
+          <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-3 sm:p-4">
             <div className="text-xs text-cyan-300/70">Open positions</div>
             <div className="text-xl">{(data?.positions || []).length}</div>
           </div>
-          <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-4">
+          <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-3 sm:p-4">
             <div className="text-xs text-cyan-300/70">Ledger txs</div>
             <div className="text-xl">{m.txCount || 0}</div>
           </div>
         </div>
 
-        <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-4 mb-4">
+        <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-3 sm:p-4 mb-4">
           <div className="text-cyan-300 text-sm mb-2">Proceeds Fund</div>
           <div className="grid grid-cols-2 gap-3 text-xs">
             <div>
@@ -168,7 +168,7 @@ export default function DataPage() {
           <span className="text-xs text-cyan-200/50 self-center">{filtered.length} shown</span>
         </div>
 
-        <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-4 mb-4">
+        <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-3 sm:p-4 mb-4">
           <div className="text-cyan-300 text-sm mb-2">Trade history</div>
           <div className="space-y-2">
             {filtered.map((tx: any) => (
@@ -188,7 +188,7 @@ export default function DataPage() {
           </div>
         </div>
 
-        <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-4">
+        <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-3 sm:p-4">
           <div className="text-cyan-300 text-sm mb-2">Positions</div>
           {(data?.positions || []).map((p: any) => (
             <div key={p.token} className="flex justify-between text-xs py-1.5 border-b border-cyan-950">
