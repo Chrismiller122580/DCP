@@ -59,27 +59,27 @@ export default function AdminSettingsPage() {
         {prefs && (
           <div className="space-y-4">
             <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-5 space-y-4">
-              <div className="text-cyan-300 text-sm">Trading</div>
+              <div className="text-lg text-cyan-100 font-medium">Trading</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs text-cyan-300/70">Goal (XRP / 30d)</label>
+                  <label className="text-sm text-cyan-200">Goal (XRP / 30d)</label>
                   <input type="number" defaultValue={prefs.goalXrp ?? 20} onBlur={(e) => save({ goalXrp: Number(e.target.value) })}
-                    className="w-full bg-black/40 border border-cyan-800 rounded px-2 py-1.5 mt-1" />
+                    className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1" />
                 </div>
                 <div>
-                  <label className="text-xs text-cyan-300/70">Risk Level (1–5)</label>
+                  <label className="text-sm text-cyan-200">Risk Level (1–5)</label>
                   <input type="number" min={1} max={5} defaultValue={prefs.riskLevel ?? 3} onBlur={(e) => save({ riskLevel: Number(e.target.value) })}
-                    className="w-full bg-black/40 border border-cyan-800 rounded px-2 py-1.5 mt-1" />
+                    className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1" />
                 </div>
                 <div>
-                  <label className="text-xs text-cyan-300/70">Daily loss limit (XRP)</label>
+                  <label className="text-sm text-cyan-200">Daily loss limit (XRP)</label>
                   <input type="number" defaultValue={prefs.dailyLossLimitXrp ?? 8} onBlur={(e) => save({ dailyLossLimitXrp: Number(e.target.value) })}
-                    className="w-full bg-black/40 border border-cyan-800 rounded px-2 py-1.5 mt-1" />
+                    className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1" />
                 </div>
                 <div>
-                  <label className="text-xs text-cyan-300/70">Scan interval (minutes)</label>
+                  <label className="text-sm text-cyan-200">Scan interval (minutes)</label>
                   <select defaultValue={prefs.intervalMin ?? 30} onChange={(e) => save({ intervalMin: Number(e.target.value) })}
-                    className="w-full bg-black/40 border border-cyan-800 rounded px-2 py-1.5 mt-1">
+                    className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1">
                     <option value={15}>15</option>
                     <option value={30}>30</option>
                     <option value={60}>60</option>
@@ -90,24 +90,24 @@ export default function AdminSettingsPage() {
             </div>
 
             <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-5 space-y-4">
-              <div className="text-cyan-300 text-sm">Sweep</div>
+              <div className="text-lg text-cyan-100 font-medium">Sweep</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs text-cyan-300/70">Sweep % of excess</label>
+                  <label className="text-sm text-cyan-200">Sweep % of excess</label>
                   <input type="number" min={0} max={100} defaultValue={prefs.sweepPct ?? 50} onBlur={(e) => save({ sweepPct: Number(e.target.value) })}
-                    className="w-full bg-black/40 border border-cyan-800 rounded px-2 py-1.5 mt-1" />
+                    className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1" />
                 </div>
                 <div>
-                  <label className="text-xs text-cyan-300/70">Floor (XRP kept)</label>
+                  <label className="text-sm text-cyan-200">Floor (XRP kept)</label>
                   <input type="number" min={0} defaultValue={prefs.floorXrp ?? 1000} onBlur={(e) => save({ floorXrp: Number(e.target.value) })}
-                    className="w-full bg-black/40 border border-cyan-800 rounded px-2 py-1.5 mt-1" />
+                    className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1" />
                 </div>
               </div>
               <div className="text-xs text-cyan-200/50">Sweeps run daily at 14:00 ET. 0% keeps all; 100% sweeps everything above the floor.</div>
             </div>
 
             <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-5 space-y-3">
-              <div className="text-cyan-300 text-sm">Alerts</div>
+              <div className="text-lg text-cyan-100 font-medium">Alerts</div>
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={!!prefs.notificationsEnabled} onChange={(e) => save({ notificationsEnabled: e.target.checked })} />
                 Browser notifications
