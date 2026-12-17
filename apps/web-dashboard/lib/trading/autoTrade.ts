@@ -97,10 +97,11 @@ export async function runAuto(opts: { token?: string; dry?: boolean } = {}) {
   if (!checks.rulesMatch) return { ...view, reason: `Desk and bot disagree. ${differ[0]}` };
   if (mode !== 'auto') return { ...view, reason: `Mode is ${mode}. Buys are off.` };
 
-  const wanted = opts.token
-    ? quotes.find((q) => q.token === opts.token.toUpperCase())
+  const asked = opts.token?.toUpperCase();
+  const wanted = asked
+    ? quotes.find((q) => q.token === asked)
     : quotes.find((q) => q.pass && !STABLES.has(q.token));
-  if (!wanted) return { ...view, reason: opts.token ? 'That name is not on a trust line.' : 'Nothing passed both checks.' };
+  if (!wanted) return { ...view, reason: asked ? 'That name is not on a trust line.' : 'Nothing passed both checks.' };
   if (STABLES.has(wanted.token)) return { ...view, token: wanted.token, reason: 'Stablecoins are not bought.' };
   if (wanted.fails.length) return { ...view, token: wanted.token, reason: wanted.fails[0] };
   if (wanted.balance > 0) return { ...view, token: wanted.token, reason: 'Already holding it.' };
