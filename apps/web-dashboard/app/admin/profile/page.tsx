@@ -87,14 +87,14 @@ export default function AdminProfilePage() {
       <div className="max-w-md mx-auto px-4 py-8 space-y-6">
         <h1 className="text-2xl font-semibold">Profile</h1>
 
-        <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-5 space-y-3">
-          <div className="text-cyan-300 text-sm">Trading key</div>
+        <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-5 space-y-4">
+          <div className="text-lg text-cyan-100 font-medium">Trading key</div>
           {keyAddress ? (
-            <div className="text-xs break-all text-cyan-100">{keyAddress}</div>
+            <div className="bg-slate-800 rounded-lg p-3 text-sm break-all text-cyan-100">{keyAddress}</div>
           ) : (
-            <div className="text-xs text-cyan-200/50">No key yet</div>
+            <div className="text-base text-cyan-200/50">No key yet</div>
           )}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button type="button" onClick={async () => {
               setKeyMsg(''); setKeyErr('');
               const res = await fetch('/api/v1/trading/signer/setup', {
@@ -105,22 +105,22 @@ export default function AdminProfilePage() {
               const data = await res.json();
               if (!res.ok) { setKeyErr(data.error || 'Failed'); return; }
               setKeyMsg('Key authorized. Auto mode can sign inside the rules.'); notifySetting('trading_key_auth', null, keyAddress);
-            }} className="rounded-full px-4 py-2 text-sm font-medium bg-gradient-to-r from-cyan-500 to-teal-400 text-white">Authorize key</button>
+            }} className="rounded-lg px-4 py-2 text-base font-medium bg-cyan-500 text-white">Authorize</button>
             <button type="button" onClick={generateKey} disabled={generating}
-              className="rounded-full px-4 py-2 text-sm font-medium bg-gradient-to-r from-cyan-500 to-teal-400 text-white disabled:opacity-50">
-              {generating ? 'Generating…' : 'Generate key'}
+              className="rounded-lg px-4 py-2 text-base font-medium bg-slate-700 text-cyan-100 disabled:opacity-50">
+              {generating ? 'Generating…' : 'Generate'}
             </button>
             {keyAddress && (
-              <button type="button" onClick={copyAddress} className="text-xs text-cyan-400">Copy</button>
+              <button type="button" onClick={copyAddress} className="rounded-lg px-4 py-2 text-base text-cyan-400 border border-cyan-700">Copy</button>
             )}
           </div>
-          {keyErr && <div className="text-xs text-red-400">{keyErr}</div>}
-          {keyMsg && <div className="text-xs text-cyan-300">{keyMsg}</div>}
-          <div className="text-[11px] text-cyan-200/40">In Xaman: trading wallet → Settings → Regular Key → paste this address.</div>
+          {keyErr && <div className="text-sm text-red-400">{keyErr}</div>}
+          {keyMsg && <div className="text-sm text-cyan-300">{keyMsg}</div>}
+          <div className="text-sm text-cyan-200/60">In Xaman: trading wallet → Settings → Regular Key → paste this address.</div>
         </div>
 
         <form onSubmit={submit} className="bg-black/30 border border-cyan-900/40 rounded-2xl p-5 space-y-4">
-          <div className="text-cyan-300 text-sm">Change password</div>
+          <div className="text-lg text-cyan-100 font-medium">Change password</div>
           <div>
             <label className="text-xs text-cyan-300/70">Current password</label>
             <input type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)}
