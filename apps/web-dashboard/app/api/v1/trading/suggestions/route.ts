@@ -32,7 +32,8 @@ export async function POST(request: Request) {
       intervalMin: body.intervalMin ?? 30,
       reason: body.reason || '',
       market: body.market || {},
-      decision: 'pending',
+      decision: body.decision === 'accepted' || body.decision === 'denied' ? body.decision : 'pending',
+      decidedAt: body.decision === 'accepted' || body.decision === 'denied' ? new Date() : null,
     },
   });
   return NextResponse.json(row);
