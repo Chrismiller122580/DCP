@@ -269,15 +269,15 @@ export function TradingDeskPanel() {
   ];
   const totalValue = xrpBal + positions.reduce((s, p) => s + (Number(p.valueXrp) || 0), 0);
 
-  const btn = "rounded-full px-6 py-4 text-lg font-medium bg-gradient-to-r from-cyan-500 to-teal-400 text-white shadow-md hover:opacity-90 disabled:opacity-50";
-  const btnSecondary = "rounded-full px-6 py-4 text-lg font-medium bg-gradient-to-r from-teal-700 to-cyan-800 text-white shadow-md hover:opacity-90";
+  const btn = "rounded-full px-4 py-2.5 text-base font-medium bg-gradient-to-r from-cyan-500 to-teal-400 text-white shadow-md hover:opacity-90 disabled:opacity-50";
+  const btnSecondary = "rounded-full px-4 py-2.5 text-base font-medium bg-gradient-to-r from-teal-700 to-cyan-800 text-white shadow-md hover:opacity-90";
 
   const Section = ({ id, title, children }: { id: keyof typeof open; title: string; children: React.ReactNode }) => (
-    <div className="bg-black/30 backdrop-blur rounded-3xl mb-3 border border-cyan-900/40">
-      <button onClick={() => setOpen(o => ({ ...o, [id]: !o[id] }))} className="w-full text-left px-4 py-4 text-lg font-medium text-cyan-100 flex justify-between">
+    <div className="bg-black/30 backdrop-blur rounded-2xl mb-2 border border-cyan-900/40">
+      <button onClick={() => setOpen(o => ({ ...o, [id]: !o[id] }))} className="w-full text-left px-4 py-3 text-base font-medium text-cyan-100 flex justify-between">
         {title} <span className="text-cyan-600">{open[id] ? '−' : '+'}</span>
       </button>
-      {open[id] && <div className="px-4 pb-5 pt-1">{children}</div>}
+      {open[id] && <div className="px-4 pb-3 pt-1">{children}</div>}
     </div>
   );
 
