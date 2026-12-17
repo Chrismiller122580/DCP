@@ -35,6 +35,7 @@ export function TradingDeskPanel() {
   const [showWallet, setShowWallet] = useState(false);
   const [copied, setCopied] = useState(false);
   const [positions, setPositions] = useState<any[]>([]);
+  const [lines, setLines] = useState<any[]>([]);
   const [recentTx, setRecentTx] = useState<any[]>([]);
   const [scanReasons, setScanReasons] = useState<any[]>([]);
   const [showAllScans, setShowAllScans] = useState(false);
@@ -196,6 +197,8 @@ export function TradingDeskPanel() {
 
       const pos = await fetch('/api/v1/trading/positions').then(r => r.json()).catch(() => null);
       if (Array.isArray(pos) && pos.length > 0) setPositions(pos);
+      const ln = await fetch('/api/v1/trading/lines').then(r => r.json()).catch(() => []);
+      if (Array.isArray(ln)) setLines(ln);
 
       const txs = await fetch('/api/v1/trading/transactions').then(r => r.json()).catch(() => []);
       setRecentTx(Array.isArray(txs) ? txs : []);
@@ -258,9 +261,11 @@ export function TradingDeskPanel() {
   const pausedByRisk = pnl < -dailyLossLimit;
 
   const xrpBal = Number(status?.balance ?? status?.spendable ?? 0);
+  const lineTokens = lines.filter(l => !positions.some(p => p.token === l.token)).map(l => ({ token: l.token, amount: l.amount, valueXrp: '', pnl: '' }));
   const allTokens = [
     { token: 'XRP', amount: xrpBal ? xrpBal.toFixed(2) : '—', valueXrp: status?.spendable != null ? `spendable ${Number(status.spendable).toFixed(2)}` : '', pnl: '' },
     ...positions.map(p => ({ token: p.token, amount: p.amount, valueXrp: p.valueXrp ? `${p.valueXrp} XRP` : '', pnl: p.pnl ?? '' })),
+    ...lineTokens,
   ];
   const totalValue = xrpBal + positions.reduce((s, p) => s + (Number(p.valueXrp) || 0), 0);
 
