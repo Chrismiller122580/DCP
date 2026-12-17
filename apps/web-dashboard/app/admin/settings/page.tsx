@@ -227,7 +227,7 @@ export default function AdminSettingsPage() {
                     className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1" />
                 </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-4 items-end">
                 <div>
                   <label className="text-sm text-cyan-200">Min pool (XRP)</label>
                   <input name="minPoolXrp" type="number" min={0} step={1000} defaultValue={prefs.minPoolXrp ?? 10000}
@@ -238,8 +238,12 @@ export default function AdminSettingsPage() {
                   <input name="maxHoldings" type="number" min={1} max={12} step={1} defaultValue={prefs.maxHoldings ?? 3}
                     className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1" />
                 </div>
+                <button type="submit" disabled={saving} className="rounded-lg px-5 py-2 text-base font-medium bg-cyan-400 text-slate-950 disabled:opacity-50">
+                  {saving ? 'Saving…' : 'Save'}
+                </button>
               </div>
-              <div className="text-sm text-cyan-200/60">Auto buys until this many assets are open, then sells each one on its own stop and target. 1 to 12.</div>
+              {msg && <div className="text-sm text-cyan-300">{msg}</div>}
+              <div className="text-sm text-cyan-200/60">Auto buys until this many assets are open, then sells each one on its own stop and target. 1 to 12. Save writes every setting and tells the bot.</div>
             </div>
 
             
@@ -294,11 +298,6 @@ export default function AdminSettingsPage() {
                 Sound chime
               </label>
             </div>
-
-            {msg && <div className="text-sm text-cyan-300">{msg}</div>}
-            <button type="submit" disabled={saving} className="rounded-lg px-4 py-3 text-base font-medium bg-cyan-400 text-slate-950 disabled:opacity-50">
-              {saving ? 'Saving…' : 'Save'}
-            </button>
           </form>
         )}
       </div>
