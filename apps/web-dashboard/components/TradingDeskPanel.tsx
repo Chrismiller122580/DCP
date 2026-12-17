@@ -138,6 +138,7 @@ export function TradingDeskPanel() {
   const [events, setEvents] = useState<string[]>(['Panel loaded']);
   const [lastAction, setLastAction] = useState<string>('');
   const [buyNote, setBuyNote] = useState('');
+  const [agreement, setAgreement] = useState<any>(null);
   const [expirySec, setExpirySec] = useState<number | null>(null);
   const [notifEnabled, setNotifEnabled] = useState(false);
   const [goalLocked, setGoalLocked] = useState(false);
@@ -423,7 +424,14 @@ export function TradingDeskPanel() {
       const res = await fetch('/api/v1/trading/prepare', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
-        body: JSON.stringify({ action: 'prepare', value: 'buy', token: symbol, type: 'command', side: 'buy' }),
+        body: JSON.stringify({
+          action: 'buy', value: 'buy', token: symbol, type: 'command', side: 'buy',
+          payload: {
+            token: symbol, side: 'buy', source: 'desk',
+            maxSpreadPct: rules.maxSpreadPct, minMovePct: rules.min24hMove,
+            minVolumePace: rules.minVolumePace, riskLevel,
+          },
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -489,6 +497,52 @@ export function TradingDeskPanel() {
     }).catch(() => {});
     return () => { cancel = true; };
   }, [scanKey, rules.min24hMove, rules.minVolumePace, rules.maxSpreadPct]);
+
+  const ruleKey = `${rules.min24hMove}|${rules.minVolumePace}|${rules.maxSpreadPct}|${riskLevel}|${mode}|${scanReasons.length}|${String(scanReasons[0]?.reason || '').slice(0, 48)}`;
+  useEffect(() => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
+    fetch('/api/v1/trading/agreement', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
+      body: JSON.stringify({ action: 'compare', rules, riskLevel, mode }),
+    }).then(r => r.ok ? r.json() : null).then(d => { if (d && d.bot) setAgreement(d); }).catch(() => {});
+  }, [ruleKey]);
+
+  const tellBot = async () => {
+    const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+    const res = await fetch('/api/v1/trading/agreement', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
+      body: JSON.stringify({ action: 'tell', rules, riskLevel, mode, intervalMin }),
+    });
+    const data = await res.json().catch(() => null);
+    if (data) setAgreement(data);
+    setBuyNote(res.ok ? 'Told the bot to use the desk rules. It has the numbers and a payload.' : 'The order did not reach the bot.');
+  };
+
+  const askBot = async () => {
+    const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+    const res = await fetch('/api/v1/trading/agreement', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
+      body: JSON.stringify({ action: 'ask', rules, riskLevel, mode, intervalMin }),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data) { setBuyNote('Could not ask the bot.'); return; }
+    const adopt = data.adopt || {};
+    const next = {
+      ...rules,
+      min24hMove: adopt.min24hMove ?? rules.min24hMove,
+      minVolumePace: adopt.minVolumePace ?? rules.minVolumePace,
+      maxSpreadPct: adopt.maxSpreadPct ?? rules.maxSpreadPct,
+    };
+    setRules(next);
+    if (adopt.riskLevel != null) setRiskLevel(adopt.riskLevel);
+    saveToServer({ min24hMove: next.min24hMove, minVolumePace: next.minVolumePace, maxSpreadPct: next.maxSpreadPct, riskLevel: adopt.riskLevel });
+    sendPlayback({ rules: next, riskLevel: adopt.riskLevel ?? riskLevel, riskAuthority: 'bot' });
+    setAgreement(data);
+    setBuyNote('Desk copied the bot. Both sides now use the same limits.');
+  };
 
   const toggleControls = () => {
     const next = !controlsLocked;
@@ -587,10 +641,21 @@ export function TradingDeskPanel() {
         </div>
       </div>
 
-      {scanReasons.some((r: any) => /reject/i.test(`${r.token || ''} ${r.reason || ''}`)) && (
-        <div className="mb-3 rounded-lg border border-amber-400/50 bg-amber-950/40 px-3 py-2 text-sm text-amber-100">
-          Auto is on, but the bot is not buying. {scanReasons.find((r: any) => /reject/i.test(`${r.token || ''} ${r.reason || ''}`))?.reason}
+      {agreement?.conflicts?.length > 0 && (
+        <div className="mb-3 rounded-xl border border-amber-400/50 bg-amber-950/30 px-3 py-3">
+          <div className="text-xs tracking-widest text-amber-200">DESK AND BOT DISAGREE</div>
+          {agreement.conflicts.map((c: { field: string; desk: string; bot: string }) => (
+            <div key={c.field} className="text-sm text-amber-50 mt-1">{c.field}: desk {c.desk} · bot {c.bot}</div>
+          ))}
+          <div className="flex flex-wrap gap-2 mt-3">
+            <button type="button" onClick={tellBot} className={btn}>Tell the bot</button>
+            <button type="button" onClick={askBot} className={btnSecondary}>Ask the bot</button>
+          </div>
+          <div className="text-xs text-amber-100/70 mt-2">Tell sends your numbers as the order. Ask copies the bot’s limits so the two match.</div>
         </div>
+      )}
+      {agreement && agreement.conflicts?.length === 0 && (
+        <div className="mb-3 text-sm text-emerald-300">Desk and bot are using the same rules.</div>
       )}
       <div className="flex flex-wrap gap-2 mb-3">
         <button onClick={() => { setMode('auto'); postControl('mode', 'auto'); sendPlayback({ mode: 'auto' }); notify('Mode changed', 'Auto trading enabled'); }} className={mode==='auto'?btn:btnSecondary} disabled={pausedByRisk}>Auto</button>
