@@ -370,7 +370,7 @@ export function TradingDeskPanel() {
       const s = await fetch('/api/v1/trading/status', {
         headers: { authorization: 'Bearer ' + statusToken },
       }).then(r => r.ok ? r.json() : null).catch(() => null);
-      if (s && s.balance != null) setStatus((prev) => {
+      if (s && s.balance != null) setStatus((prev: any) => {
         const live = ledgerRef.current;
         if (!live.on || live.balance == null) return s;
         return { ...s, balance: live.balance, spendable: live.spendable, reserve_xrp: live.reserve, total_wallet_value_xrp: live.balance, total_xrp_balance: live.balance, xrp_balance: live.balance, spendable_xrp: live.spendable };
@@ -437,7 +437,7 @@ export function TradingDeskPanel() {
       const spendable = Math.max(0, bal - reserve);
       ledgerRef.current = { on: true, balance: bal, spendable, reserve };
       setLedgerLive(true);
-      setStatus((prev) => ({ ...(prev || {}), balance: bal, spendable, reserve_xrp: reserve, total_wallet_value_xrp: bal, total_xrp_balance: bal, xrp_balance: bal, spendable_xrp: spendable }));
+      setStatus((prev: any) => ({ ...(prev || {}), balance: bal, spendable, reserve_xrp: reserve, total_wallet_value_xrp: bal, total_xrp_balance: bal, xrp_balance: bal, spendable_xrp: spendable }));
     };
     const open = () => {
       if (closed) return;
@@ -484,7 +484,7 @@ export function TradingDeskPanel() {
       es.addEventListener('book', (ev) => {
         const data = JSON.parse((ev as MessageEvent).data);
         if (data.status) {
-          setStatus((prev) => {
+          setStatus((prev: any) => {
             const live = ledgerRef.current;
             if (!live.on || live.balance == null) return { ...(prev || {}), ...data.status };
             return { ...data.status, balance: live.balance, spendable: live.spendable, reserve_xrp: live.reserve, total_wallet_value_xrp: live.balance, total_xrp_balance: live.balance, xrp_balance: live.balance, spendable_xrp: live.spendable };
