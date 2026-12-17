@@ -218,15 +218,19 @@ export function TradingDeskPanel() {
   const notify = (title: string, body: string) => {
     const key = title + '|' + body;
     if (lastNotif.current === key) return;
-    lastNotif.current = key;
-    setTimeout(() => { if (lastNotif.current === key) lastNotif.current = ''; }, 60000);
-    playChime();
-    const entry = { title, body, at: new Date().toISOString() };
     try {
       const hist = JSON.parse(localStorage.getItem('dcp-notifs') || '[]');
-      hist.unshift(entry);
+      if (hist[0] && hist[0].title === title && hist[0].body === body) {
+        lastNotif.current = key;
+        return;
+      }
+      lastNotif.current = key;
+      hist.unshift({ title, body, at: new Date().toISOString() });
       localStorage.setItem('dcp-notifs', JSON.stringify(hist.slice(0, 50)));
-    } catch {}
+    } catch {
+      lastNotif.current = key;
+    }
+    playChime();
     if (notifEnabled && 'Notification' in window && Notification.permission === 'granted') {
       new Notification(title, { body, icon: '/brand/cropped-dcp-icon-192x192.png' });
     }
@@ -374,7 +378,15 @@ export function TradingDeskPanel() {
       const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
       const sweep = await fetch('/api/v1/trading/sweep', { headers: { authorization: 'Bearer ' + token } }).then(r => r.ok ? r.json() : null).catch(() => null);
       if (sweep) {
-        if (sweep.lastAmount && sweep.lastAmount !== proceedsLast?.amount) notify('Sweep completed', sweep.lastAmount + ' XRP swept');
+        const stamp = sweep.lastAmount != null ? String(sweep.lastAmount) + '|' + String(sweep.lastDay || '') : '';
+        let seen = '';
+        try { seen = localStorage.getItem('dcp-sweep-seen') || ''; } catch {}
+        if (stamp && !seen) {
+          try { localStorage.setItem('dcp-sweep-seen', stamp); } catch {}
+        } else if (stamp && stamp !== seen) {
+          try { localStorage.setItem('dcp-sweep-seen', stamp); } catch {}
+          notify('Sweep completed', sweep.lastAmount + ' XRP swept');
+        }
         setProceedsBalance(sweep.proceedsBalance ?? null);
         setProceedsLast(sweep.lastAmount != null ? { amount: sweep.lastAmount, day: sweep.lastDay } : null);
       }
@@ -575,6 +587,11 @@ export function TradingDeskPanel() {
         </div>
       </div>
 
+      {scanReasons.some((r: any) => /reject/i.test(`${r.token || ''} ${r.reason || ''}`)) && (
+        <div className="mb-3 rounded-lg border border-amber-400/50 bg-amber-950/40 px-3 py-2 text-sm text-amber-100">
+          Auto is on, but the bot is not buying. {scanReasons.find((r: any) => /reject/i.test(`${r.token || ''} ${r.reason || ''}`))?.reason}
+        </div>
+      )}
       <div className="flex flex-wrap gap-2 mb-3">
         <button onClick={() => { setMode('auto'); postControl('mode', 'auto'); sendPlayback({ mode: 'auto' }); notify('Mode changed', 'Auto trading enabled'); }} className={mode==='auto'?btn:btnSecondary} disabled={pausedByRisk}>Auto</button>
         <button onClick={() => { setMode('exits'); postControl('mode', 'exits'); sendPlayback({ mode: 'exits' }); notify('Mode changed', 'Exits only'); }} className={mode==='exits'?btn:btnSecondary}>Exits</button>
