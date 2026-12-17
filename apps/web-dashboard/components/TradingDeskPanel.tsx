@@ -2,6 +2,38 @@
 
 import { useEffect, useState, useRef, type ReactNode } from 'react';
 
+
+type ScanRow = { token?: string; passed?: boolean; reason?: string };
+type ScoreRules = { maxDrawdownPct: number; minVolumePace: number; min24hMove: number; maxSpreadPct: number };
+
+function grab(re: RegExp, text: string): number | null {
+  const m = text.match(re);
+  return m ? Number(m[1]) : null;
+}
+
+function scoreToken(row: ScanRow, rules: ScoreRules) {
+  const reason = row.reason || '';
+  const move = grab(/24h move\s+([+-]?[0-9.]+)%/i, reason);
+  const pace = grab(/vol pace\s+([0-9.]+)x/i, reason);
+  const spread = grab(/(?:book\s+)?spread\s+([0-9.]+)%/i, reason);
+  const coverage = grab(/coverage\s+([0-9.]+)x/i, reason);
+  const fails: string[] = [];
+  if (move == null) fails.push('no 24h move in this scan');
+  if (move != null && move < rules.min24hMove) fails.push(`24h ${move}% under ${rules.min24hMove}%`);
+  if (move != null && move > 20) fails.push(`24h ${move}% over the 20% cap`);
+  if (pace == null) fails.push('no volume pace in this scan');
+  if (pace != null && pace < rules.minVolumePace) fails.push(`volume ${pace}x under ${rules.minVolumePace}x`);
+  if (spread != null && spread > rules.maxSpreadPct) fails.push(`spread ${spread}% over ${rules.maxSpreadPct}%`);
+  if (coverage != null && coverage < 2) fails.push(`fees eat it (coverage ${coverage}x)`);
+  let score = 0;
+  if (move != null) score += move >= rules.min24hMove && move <= 20 ? move : -Math.abs(move);
+  if (pace != null) score += pace >= rules.minVolumePace ? pace * 10 : -(rules.minVolumePace - pace) * 20;
+  if (spread != null) score -= Math.max(0, spread - rules.maxSpreadPct) * 8;
+  if (coverage != null && coverage < 2) score -= 30;
+  if (fails.length === 0) score += 50;
+  return { token: row.token || '?', move, pace, spread, coverage, fails, score, pass: fails.length === 0 };
+}
+
 const WALLET = 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71';
 const PREF_KEY = 'dcp-trading-prefs';
 
@@ -27,7 +59,7 @@ export function TradingDeskPanel() {
   const [sweepPct, setSweepPct] = useState(50);
   const [floorXrp, setFloorXrp] = useState(1000);
   const [drawdownLift, setDrawdownLift] = useState(1000);
-  const [rules, setRules] = useState({ maxDrawdownPct: 12, minVolumePace: 1.0, min24hMove: 3 });
+  const [rules, setRules] = useState<ScoreRules>({ maxDrawdownPct: 12, minVolumePace: 1.0, min24hMove: 3, maxSpreadPct: 2.5 });
   const [sweepLocked, setSweepLocked] = useState(false);
   const [floorLocked, setFloorLocked] = useState(false);
   const [dailyLossLimit, setDailyLossLimit] = useState(8);
@@ -75,9 +107,7 @@ export function TradingDeskPanel() {
       if (p.maxDrawdownPct != null) setRules(r => ({ ...r, maxDrawdownPct: p.maxDrawdownPct }));
       if (p.minVolumePace != null) setRules(r => ({ ...r, minVolumePace: p.minVolumePace }));
       if (p.min24hMove != null) setRules(r => ({ ...r, min24hMove: p.min24hMove }));
-      if (p.maxDrawdownPct != null) setRules(r => ({ ...r, maxDrawdownPct: p.maxDrawdownPct }));
-      if (p.minVolumePace != null) setRules(r => ({ ...r, minVolumePace: p.minVolumePace }));
-      if (p.min24hMove != null) setRules(r => ({ ...r, min24hMove: p.min24hMove }));
+      if (p.maxSpreadPct != null) setRules(r => ({ ...r, maxSpreadPct: p.maxSpreadPct }));
       if (p.notificationsEnabled && 'Notification' in window && Notification.permission === 'granted') {
         setNotifEnabled(true);
       }
@@ -119,6 +149,7 @@ export function TradingDeskPanel() {
   };
 
   const lastNotif = useRef<string>('');
+  const riskSync = useRef('');
   const notify = (title: string, body: string) => {
     const key = title + '|' + body;
     if (lastNotif.current === key) return;
@@ -150,6 +181,9 @@ export function TradingDeskPanel() {
       intervalMin,
       controlsLocked,
       drawdownLiftXrp: drawdownLift,
+      riskLocked: false,
+      riskAuthority: 'desk',
+      rules,
       at: new Date().toISOString(),
       ...override,
     };
@@ -159,6 +193,7 @@ export function TradingDeskPanel() {
       body: JSON.stringify(snapshot),
     }).catch(() => {});
   };
+
 
   const saveToServer = (partial: any) => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
@@ -284,6 +319,22 @@ export function TradingDeskPanel() {
     setEvents(e => [label, ...e].slice(0, 15));
   };
 
+  const lockSig = status?.locks?.risk ? `${status.locks.risk.locked}:${status.locks.risk.value?.risk_level}` : '';
+  const statusRisk = status?.riskLevel;
+  useEffect(() => {
+    if (!status) return;
+    const key = `${riskLevel}|${lockSig}|${statusRisk}`;
+    if (riskSync.current === key) return;
+    riskSync.current = key;
+    const lockedLevel = Number(status?.locks?.risk?.value?.risk_level);
+    const locked = !!status?.locks?.risk?.locked;
+    const mismatch = (locked && lockedLevel !== riskLevel) || (statusRisk != null && Number(statusRisk) !== riskLevel);
+    if (!mismatch) return;
+    postControl('unlock_risk', { locked: false });
+    postControl('risk_level', riskLevel);
+    sendPlayback({ riskLevel, riskLocked: false, riskAuthority: 'desk' });
+  }, [riskLevel, lockSig, statusRisk]);
+
   const toggleControls = () => {
     const next = !controlsLocked;
     setControlsLocked(next);
@@ -392,20 +443,42 @@ export function TradingDeskPanel() {
         <button type="button" onClick={requestSuggestion} disabled={suggesting} className={btnSecondary}>{suggesting ? 'AI…' : 'AI'}</button>
         <button onClick={() => postControl('cleanup_trustlines', true)} className={btnSecondary}>Cleanup</button>
       </div>
-      <div className="text-sm mb-2">
-        {scanReasons.some(r => r.passed) ? (
-          <span className="text-emerald-400">Ready · {scanReasons.filter(r => r.passed).length} tokens pass</span>
-        ) : (
-          <span className="text-cyan-200/60">Blocked · rules: drawdown ≤{rules.maxDrawdownPct}% · vol ≥{rules.minVolumePace}x · 24h ≥{rules.min24hMove}%</span>
-        )}
-      </div>
-      <div className="text-sm mb-2">
-        {scanReasons.some(r => r.passed) ? (
-          <span className="text-emerald-400">Ready · {scanReasons.filter(r => r.passed).length} tokens pass</span>
-        ) : (
-          <span className="text-cyan-200/60">Blocked · rules: drawdown ≤{rules.maxDrawdownPct}% · vol ≥{rules.minVolumePace}x · 24h ≥{rules.min24hMove}%</span>
-        )}
-      </div>
+      {(() => {
+        const scored = [...scanReasons].map(r => scoreToken(r, rules)).sort((a, b) => Number(b.pass) - Number(a.pass) || b.score - a.score);
+        const best = scored[0];
+        const walletBlocked = drawdownLift > 0 && xrpBal > 0 && xrpBal < drawdownLift;
+        const setRule = (key: keyof ScoreRules, value: number) => {
+          const next = { ...rules, [key]: value };
+          setRules(next);
+          saveToServer({ [key]: value });
+          sendPlayback({ rules: next });
+        };
+        return (
+          <div className="rounded-xl border border-cyan-900/40 bg-black/30 px-3 py-3 mb-3">
+            <div className="text-xs tracking-widest text-cyan-300">DESK SCORE</div>
+            {!best && <div className="text-cyan-200/60 mt-1">Waiting for a scan</div>}
+            {best && walletBlocked && <div className="text-amber-300 mt-1">Wallet {xrpBal.toFixed(0)} XRP is under the {drawdownLift} lift. {best.token}{best.pass ? ' is ready' : `: ${best.fails[0]}`} once the wallet clears it.</div>}
+            {best && !walletBlocked && best.pass && <div className="text-emerald-400 text-lg font-semibold mt-1">{best.token} ready</div>}
+            {best && !walletBlocked && !best.pass && (
+              <div className="mt-1">
+                <div className="text-white text-lg font-semibold">{best.token}</div>
+                <div className="text-amber-300 text-sm">{best.fails[0]}</div>
+              </div>
+            )}
+            <div className="grid grid-cols-3 gap-2 mt-3">
+              <label className="text-xs text-cyan-200">Min 24h %
+                <input type="number" value={rules.min24hMove} onChange={(e) => setRule('min24hMove', Number(e.target.value))} className="mt-1 w-full bg-slate-800 border border-cyan-700 rounded-lg px-2 py-1.5 text-sm text-white" />
+              </label>
+              <label className="text-xs text-cyan-200">Min volume
+                <input type="number" step="0.1" value={rules.minVolumePace} onChange={(e) => setRule('minVolumePace', Number(e.target.value))} className="mt-1 w-full bg-slate-800 border border-cyan-700 rounded-lg px-2 py-1.5 text-sm text-white" />
+              </label>
+              <label className="text-xs text-cyan-200">Max spread %
+                <input type="number" step="0.1" value={rules.maxSpreadPct} onChange={(e) => setRule('maxSpreadPct', Number(e.target.value))} className="mt-1 w-full bg-slate-800 border border-cyan-700 rounded-lg px-2 py-1.5 text-sm text-white" />
+              </label>
+            </div>
+          </div>
+        );
+      })()}
       {lastAction && <div className="text-sm text-cyan-300/70 mb-2">{lastAction}</div>}
 
       {suggestion && (
@@ -440,7 +513,7 @@ export function TradingDeskPanel() {
             <div className="text-base text-cyan-100 mb-1">Risk Level {riskLevel} – {riskLabels[riskLevel]}</div>
             <div className="flex items-center gap-2">
               <input type="range" min={1} max={5} value={riskLevel} disabled={controlsLocked}
-                onChange={(e) => { const v = Number(e.target.value); setRiskLevel(v); postControl('risk_level', v); saveToServer({ riskLevel: v }); sendPlayback({ riskLevel: v }); }}
+                onChange={(e) => { const v = Number(e.target.value); setRiskLevel(v); postControl('unlock_risk', { locked: false }); postControl('risk_level', v); saveToServer({ riskLevel: v }); sendPlayback({ riskLevel: v, riskLocked: false, riskAuthority: 'desk' }); }}
                 className="w-full accent-cyan-400 disabled:opacity-40" />
             </div>
           </div>
@@ -502,8 +575,16 @@ export function TradingDeskPanel() {
       </Section>
 
       <Section id="scan" title="Last Scan Reasons">
-        <ul className="text-sm text-cyan-100 space-y-1">
-          {visibleScans.map((r, i) => <li key={i} className={r.passed ? 'text-cyan-300' : ''}>{r.token}: {r.reason}</li>)}
+        <ul className="text-sm text-cyan-100 space-y-2">
+          {visibleScans.map((r, i) => {
+            const s = scoreToken(r, rules);
+            return (
+              <li key={r.token || i}>
+                <div className={s.pass ? 'text-emerald-400' : 'text-amber-200'}>{r.token}: {s.pass ? 'Pass' : s.fails[0]}</div>
+                <div className="text-cyan-200/40 text-xs">{r.reason}</div>
+              </li>
+            );
+          })}
         </ul>
         {scanReasons.length > 4 && (
           <button onClick={() => setShowAllScans(!showAllScans)} className="text-sm text-cyan-400 mt-2">
