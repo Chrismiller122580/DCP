@@ -117,6 +117,30 @@ export function TradingDeskPanel() {
     }
   };
 
+
+  const sendPlayback = (override?: any) => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
+    const snapshot = {
+      type: 'playback',
+      mode,
+      riskLevel,
+      goalXrp: goal,
+      sweepPct,
+      floorXrp,
+      dailyLossLimitXrp: dailyLossLimit,
+      intervalMin,
+      controlsLocked,
+      drawdownLiftXrp: drawdownLift,
+      at: new Date().toISOString(),
+      ...override,
+    };
+    fetch('/api/v1/trading/prepare', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
+      body: JSON.stringify(snapshot),
+    }).catch(() => {});
+  };
+
   const saveToServer = (partial: any) => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
     fetch('/api/v1/user/preferences', {
@@ -335,9 +359,9 @@ export function TradingDeskPanel() {
       </div>
 
       <div className="flex flex-wrap gap-2 mb-3">
-        <button onClick={() => { setMode('auto'); postControl('mode', 'auto'); notify('Mode changed', 'Auto trading enabled'); }} className={mode==='auto'?btn:btnSecondary} disabled={pausedByRisk}>Auto</button>
-        <button onClick={() => { setMode('exits'); postControl('mode', 'exits'); notify('Mode changed', 'Exits only'); }} className={mode==='exits'?btn:btnSecondary}>Exits</button>
-        <button onClick={() => { setMode('paused'); postControl('mode', 'paused'); notify('Mode changed', 'Trading paused'); }} className={mode==='paused'?btn:btnSecondary}>Pause</button>
+        <button onClick={() => { setMode('auto'); postControl('mode', 'auto'); sendPlayback({ mode: 'auto' }); notify('Mode changed', 'Auto trading enabled'); }} className={mode==='auto'?btn:btnSecondary} disabled={pausedByRisk}>Auto</button>
+        <button onClick={() => { setMode('exits'); postControl('mode', 'exits'); sendPlayback({ mode: 'exits' }); notify('Mode changed', 'Exits only'); }} className={mode==='exits'?btn:btnSecondary}>Exits</button>
+        <button onClick={() => { setMode('paused'); postControl('mode', 'paused'); sendPlayback({ mode: 'paused' }); notify('Mode changed', 'Trading paused'); }} className={mode==='paused'?btn:btnSecondary}>Pause</button>
         <button onClick={() => { setPreparing(true); postControl('prepare', 'buy').finally(()=>setPreparing(false)); notify('Buy prepared', 'Sign in Xaman'); }} disabled={preparing || pausedByRisk} className={btn}>Buy</button>
         <button onClick={() => { setPreparing(true); postControl('prepare', 'sell').finally(()=>setPreparing(false)); notify('Sell prepared', 'Sign in Xaman'); }} disabled={preparing} className={btn}>Sell</button>
       </div>
@@ -370,7 +394,7 @@ export function TradingDeskPanel() {
             </div>
             <div className="flex items-center gap-2">
               <input type="range" min={5} max={100} value={goal} disabled={controlsLocked}
-                onChange={(e) => { const v = Number(e.target.value); setGoal(v); postControl('goal', v); saveToServer({ goalXrp: v }); }}
+                onChange={(e) => { const v = Number(e.target.value); setGoal(v); postControl('goal', v); saveToServer({ goalXrp: v }); sendPlayback({ goalXrp: v }); }}
                 className="w-full accent-cyan-400 disabled:opacity-40" />
             </div>
           </div>
@@ -379,7 +403,7 @@ export function TradingDeskPanel() {
             <div className="text-base text-cyan-100 mb-1">Risk Level {riskLevel} – {riskLabels[riskLevel]}</div>
             <div className="flex items-center gap-2">
               <input type="range" min={1} max={5} value={riskLevel} disabled={controlsLocked}
-                onChange={(e) => { const v = Number(e.target.value); setRiskLevel(v); postControl('risk_level', v); saveToServer({ riskLevel: v }); }}
+                onChange={(e) => { const v = Number(e.target.value); setRiskLevel(v); postControl('risk_level', v); saveToServer({ riskLevel: v }); sendPlayback({ riskLevel: v }); }}
                 className="w-full accent-cyan-400 disabled:opacity-40" />
             </div>
           </div>
@@ -393,35 +417,35 @@ export function TradingDeskPanel() {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <input type="range" min={0} max={100} value={sweepPct} disabled={controlsLocked} onChange={(e) => { const v = Number(e.target.value); setSweepPct(v); postControl('sweep_pct', v, { sweepPct: v }); saveToServer({ sweepPct: v }); fetch('/api/v1/trading/sweep', { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + (localStorage.getItem('adminToken') || 'temp-admin-token') }, body: JSON.stringify({ pct: v }) }).catch(() => {}); }} className="flex-1 disabled:opacity-40" />
+              <input type="range" min={0} max={100} value={sweepPct} disabled={controlsLocked} onChange={(e) => { const v = Number(e.target.value); setSweepPct(v); postControl('sweep_pct', v, { sweepPct: v }); saveToServer({ sweepPct: v }); sendPlayback({ sweepPct: v }); fetch('/api/v1/trading/sweep', { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + (localStorage.getItem('adminToken') || 'temp-admin-token') }, body: JSON.stringify({ pct: v }) }).catch(() => {}); }} className="flex-1 disabled:opacity-40" />
               <span className="w-10">{sweepPct}%</span>
             </div>
             <div className="grid grid-cols-2 gap-3 mt-3">
               <label className="flex flex-col gap-1">
                 <span className="text-sm text-cyan-200">Floor</span>
                 <div className="flex items-center gap-2">
-                  <input type="number" min={0} value={floorXrp} disabled={controlsLocked} onChange={(e) => { const v = Number(e.target.value); setFloorXrp(v); postControl('floor_xrp', v, { floorXrp: v }); saveToServer({ floorXrp: v }); fetch('/api/v1/trading/sweep', { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + (localStorage.getItem('adminToken') || 'temp-admin-token') }, body: JSON.stringify({ floor: v }) }).catch(() => {}); }} className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base text-white disabled:opacity-40" />
+                  <input type="number" min={0} value={floorXrp} disabled={controlsLocked} onChange={(e) => { const v = Number(e.target.value); setFloorXrp(v); postControl('floor_xrp', v, { floorXrp: v }); saveToServer({ floorXrp: v }); sendPlayback({ floorXrp: v }); fetch('/api/v1/trading/sweep', { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + (localStorage.getItem('adminToken') || 'temp-admin-token') }, body: JSON.stringify({ floor: v }) }).catch(() => {}); }} className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base text-white disabled:opacity-40" />
                   <span className="text-cyan-200 text-sm">XRP</span>
                 </div>
               </label>
               <label className="flex flex-col gap-1">
                 <span className="text-sm text-cyan-200">Daily loss</span>
                 <div className="flex items-center gap-2">
-                  <input type="number" value={dailyLossLimit} onChange={(e) => { const v = Number(e.target.value); setDailyLossLimit(v); postControl('daily_loss_limit', v); saveToServer({ dailyLossLimitXrp: v }); }} className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base text-white" />
+                  <input type="number" value={dailyLossLimit} onChange={(e) => { const v = Number(e.target.value); setDailyLossLimit(v); postControl('daily_loss_limit', v); saveToServer({ dailyLossLimitXrp: v }); sendPlayback({ dailyLossLimitXrp: v }); }} className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base text-white" />
                   <span className="text-cyan-200 text-sm">XRP</span>
                 </div>
               </label>
             </div>
             <label className="flex flex-col gap-1 mt-3">
               <span className="text-sm text-cyan-200">Scan interval</span>
-              <select value={intervalMin} onChange={(e) => { const v = Number(e.target.value); setIntervalMin(v); postControl('interval_min', v); saveToServer({ intervalMin: v }); }} className="bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base text-white">
+              <select value={intervalMin} onChange={(e) => { const v = Number(e.target.value); setIntervalMin(v); postControl('interval_min', v); saveToServer({ intervalMin: v }); sendPlayback({ intervalMin: v }); }} className="bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base text-white">
                 <option value={15}>15 minutes</option><option value={30}>30 minutes</option><option value={60}>1 hour</option><option value={240}>4 hours</option>
               </select>
             </label>
             <label className="flex flex-col gap-1 mt-3">
               <span className="text-sm text-cyan-200">Drawdown pause lifts above</span>
               <div className="flex items-center gap-2">
-                <input type="number" min={0} value={drawdownLift} onChange={(e) => { const v = Number(e.target.value); setDrawdownLift(v); saveToServer({ drawdownLiftXrp: v }); fetch('/api/v1/trading/prepare', { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + (localStorage.getItem('adminToken') || 'temp-admin-token') }, body: JSON.stringify({ drawdown: { liftXrp: v } }) }).catch(() => {}); }} className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base text-white" />
+                <input type="number" min={0} value={drawdownLift} onChange={(e) => { const v = Number(e.target.value); setDrawdownLift(v); saveToServer({ drawdownLiftXrp: v }); sendPlayback({ drawdownLiftXrp: v }); }} className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base text-white" />
                 <span className="text-cyan-200 text-sm">XRP</span>
               </div>
               <span className="text-xs text-cyan-200/60">Bot pauses entries when wallet is below this. Set to 0 to disable.</span>
