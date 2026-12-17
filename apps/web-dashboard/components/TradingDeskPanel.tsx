@@ -188,23 +188,27 @@ export function TradingDeskPanel() {
   }, []);
 
   const requestSuggestion = async () => {
+    setSuggesting(true);
     const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
-    const res = await fetch('/api/v1/trading/suggestions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
-      body: JSON.stringify({
-        mode,
-        riskLevel,
-        intervalMin,
-        reason: 'Manual request from desk. Review current mode, risk, and interval against recent scans and the proceeds sweep.',
-      }),
-    });
-    if (res.ok) {
-      const row = await res.json();
-      setSuggestion(row);
-    }
+    try {
+      const ai = await fetch('/api/v1/trading/ai-suggest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
+        body: JSON.stringify({ mode, riskLevel, intervalMin, balance: status?.balance, reasons: scanReasons.slice(0, 5) }),
+      }).then(r => r.json());
+      if (ai.suggestion) {
+        const res = await fetch('/api/v1/trading/suggestions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
+          body: JSON.stringify({ ...ai.suggestion, reason: ai.suggestion.reason || 'AI suggestion' }),
+        });
+        if (res.ok) setSuggestion(await res.json());
+      }
+    } catch {}
+    setSuggesting(false);
   };
 
+  
   const decide = async (decision: 'accepted' | 'denied') => {
     if (!suggestion) return;
     const token = localStorage.getItem('adminToken') || '';
