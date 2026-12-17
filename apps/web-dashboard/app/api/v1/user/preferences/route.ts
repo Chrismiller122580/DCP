@@ -44,17 +44,22 @@ async function getOrCreateUser(email: string) {
   return user!;
 }
 
-async function withPool(prefs: any) {
+async function withLimits(prefs: any) {
   const limits = await getTrading('buy-limits', {});
   const minPoolXrp = Number(limits?.minPoolXrp);
-  return { ...prefs, minPoolXrp: Number.isFinite(minPoolXrp) ? minPoolXrp : 10000 };
+  const maxHoldings = Number(limits?.maxHoldings);
+  return {
+    ...prefs,
+    minPoolXrp: Number.isFinite(minPoolXrp) ? minPoolXrp : 10000,
+    maxHoldings: Number.isFinite(maxHoldings) ? maxHoldings : 3,
+  };
 }
 
 export async function GET(request: Request) {
   if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   try {
     const user = await getOrCreateUser(DEFAULT_EMAIL);
-    return NextResponse.json(await withPool({ email: user.email, ...user.preferences }));
+    return NextResponse.json(await withLimits({ email: user.email, ...user.preferences }));
   } catch (e: any) {
     return NextResponse.json({ error: e.message || 'prefs failed' }, { status: 500 });
   }
@@ -83,10 +88,19 @@ export async function POST(request: Request) {
         riskLocked: body.riskLocked ?? undefined,
       },
     });
+    const prev = await getTrading('buy-limits', {});
+    const next = { ...prev, at: new Date().toISOString() };
+    let changed = false;
     if (body.minPoolXrp != null && Number.isFinite(Number(body.minPoolXrp))) {
-      await setTrading('buy-limits', { minPoolXrp: Math.max(0, Number(body.minPoolXrp)), at: new Date().toISOString() });
+      next.minPoolXrp = Math.max(0, Number(body.minPoolXrp));
+      changed = true;
     }
-    return NextResponse.json(await withPool({ email: user.email, ...prefs }));
+    if (body.maxHoldings != null && Number.isFinite(Number(body.maxHoldings))) {
+      next.maxHoldings = Math.max(1, Math.min(12, Math.round(Number(body.maxHoldings))));
+      changed = true;
+    }
+    if (changed) await setTrading('buy-limits', next);
+    return NextResponse.json(await withLimits({ email: user.email, ...prefs }));
   } catch (e: any) {
     return NextResponse.json({ error: e.message || 'prefs failed' }, { status: 500 });
   }

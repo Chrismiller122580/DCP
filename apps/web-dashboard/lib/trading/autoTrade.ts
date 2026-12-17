@@ -106,12 +106,13 @@ export async function runAuto(opts: { token?: string; dry?: boolean } = {}) {
   if (wanted.fails.length) return { ...view, token: wanted.token, reason: wanted.fails[0] };
   if (wanted.balance > 0) return { ...view, token: wanted.token, reason: 'Already holding it.' };
 
+  const maxHoldings = Math.max(1, Math.min(12, Math.round(num(limits?.maxHoldings, 3))));
   const held = quotes.filter((q) => q.balance > 0 && !STABLES.has(q.token)).length;
-  if (held >= 3) return { ...view, token: wanted.token, reason: '3 positions already open.' };
+  if (held >= maxHoldings) return { ...view, token: wanted.token, reason: `${held} of ${maxHoldings} holdings are open.` };
 
   const now = Date.now();
   const dayBuys = recent.filter((r: { ok?: boolean; at?: string }) => r.ok && r.at && now - new Date(r.at).getTime() < 86400000).length;
-  if (dayBuys >= 3) return { ...view, token: wanted.token, reason: '3 buys already today.' };
+  if (dayBuys >= maxHoldings) return { ...view, token: wanted.token, reason: `${maxHoldings} buys already today.` };
   if (recent.some((r: { at?: string }) => r.at && now - new Date(r.at).getTime() < 120000)) {
     return { ...view, token: wanted.token, reason: 'Cooling down.' };
   }
