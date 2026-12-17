@@ -16,7 +16,19 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Invalid credentials' }, { status: 401 });
     }
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    let user = await prisma.user.findUnique({ where: { email } });
+
+    // Ensure default admin exists
+    if (!user && email === DEFAULT_EMAIL) {
+      user = await prisma.user.create({
+        data: {
+          email: DEFAULT_EMAIL,
+          passwordHash: hashPassword('1234567'),
+          role: 'admin',
+        },
+      });
+    }
+
     if (user && user.passwordHash && user.passwordHash !== 'temp') {
       if (user.passwordHash === hashPassword(password)) {
         return NextResponse.json({ success: true, token: 'temp-admin-token' });

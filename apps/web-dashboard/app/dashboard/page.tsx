@@ -30,6 +30,7 @@ export default function DCPMerchantDashboard() {
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState('all');
 
   // Create form state
   const [amount, setAmount] = useState('10.00');
@@ -176,6 +177,23 @@ export default function DCPMerchantDashboard() {
     if (status === 'pending') return 'status status-pending';
     return 'status status-expired';
   };
+
+  const filtered = invoices.filter(i => statusFilter === 'all' || i.status === statusFilter);
+
+  function exportCSV() {
+    const headers = ['id','amount','currency','chain','status','createdAt','paidAt','txHash'];
+    const lines = [headers.join(',')];
+    for (const inv of filtered) {
+      lines.push([inv.id, inv.amount, inv.currency, inv.chain, inv.status, inv.createdAt, inv.paidAt || '', inv.txHash || ''].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
+    }
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `dcp-invoices-${new Date().toISOString().slice(0,10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   return (
     <AuthGuard>
