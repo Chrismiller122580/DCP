@@ -56,10 +56,12 @@ export async function runAuto(opts: { token?: string; dry?: boolean } = {}) {
   const playback = await getTrading('playback-latest', null);
   const status = await getTrading('status', {});
   const mode = String(live?.mode || playback?.mode || order?.mode || 'auto');
+  const limits = await getTrading('buy-limits', null);
   const rules = {
     min24hMove: num(live?.rules?.min24hMove ?? playback?.rules?.min24hMove ?? order?.min24hMove ?? order?.rules?.min24hMove, 3),
     minVolumePace: num(live?.rules?.minVolumePace ?? playback?.rules?.minVolumePace ?? order?.minVolumePace ?? order?.rules?.minVolumePace, 1),
     maxSpreadPct: num(live?.rules?.maxSpreadPct ?? playback?.rules?.maxSpreadPct ?? order?.maxSpreadPct ?? order?.rules?.maxSpreadPct, 2.5),
+    minPoolXrp: num(limits?.minPoolXrp ?? live?.minPoolXrp ?? playback?.minPoolXrp, 10000),
   };
   const risk = num(live?.riskLevel ?? playback?.riskLevel ?? order?.riskLevel, 3);
   const reasons = await getTrading('scan-reasons', []);

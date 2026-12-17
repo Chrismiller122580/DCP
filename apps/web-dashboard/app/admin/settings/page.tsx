@@ -193,7 +193,12 @@ export default function AdminSettingsPage() {
                     className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1" />
                 </div>
               </div>
-              <div className="text-sm text-cyan-200/60">Desk evaluates scans against these. Bot only executes.</div>
+              <div>
+                <label className="text-sm text-cyan-200">Min pool (XRP)</label>
+                <input type="number" min={0} step={1000} defaultValue={prefs.minPoolXrp ?? 10000} onBlur={(e) => save({ minPoolXrp: Number(e.target.value) })}
+                  className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1" />
+              </div>
+              <div className="text-sm text-cyan-200/60">A buy is blocked when the pool is under this. It saves with the other entry rules.</div>
             </div>
 
             
