@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, type ReactNode } from 'react';
 
 const WALLET = 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71';
 const PREF_KEY = 'dcp-trading-prefs';
@@ -117,7 +117,7 @@ export function TradingDeskPanel() {
     } catch {}
   };
 
-  const lastNotif = React.useRef<string>('');
+  const lastNotif = useRef<string>('');
   const notify = (title: string, body: string) => {
     const key = title + '|' + body;
     if (lastNotif.current === key) return;
@@ -320,7 +320,7 @@ export function TradingDeskPanel() {
   const btn = "rounded-lg px-3 py-2 text-sm font-medium bg-cyan-500 text-white hover:bg-cyan-400 disabled:opacity-50";
   const btnSecondary = "rounded-lg px-3 py-2 text-sm font-medium bg-slate-700 text-cyan-100 hover:bg-slate-600";
 
-  const Section = ({ id, title, children }: { id: keyof typeof open; title: string; children: React.ReactNode }) => (
+  const Section = ({ id, title, children }: { id: keyof typeof open; title: string; children: ReactNode }) => (
     <div className="bg-black/30 backdrop-blur rounded-2xl mb-2 border border-cyan-900/40">
       <button onClick={() => setOpen(o => ({ ...o, [id]: !o[id] }))} className="w-full text-left px-4 py-3 text-base font-medium text-cyan-100 flex justify-between">
         {title} <span className="text-cyan-600">{open[id] ? '−' : '+'}</span>
