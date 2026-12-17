@@ -12,8 +12,17 @@ export async function POST(request: Request) {
   if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const body = await request.json().catch(() => ({}));
   const stored = { ...body, receivedAt: new Date().toISOString(), pending: true };
+  if (body.type === 'playback') {
+    await setTrading('playback-latest', stored);
+    const current = await getTrading('prepare-latest', null);
+    const age = current?.receivedAt ? Date.now() - new Date(current.receivedAt).getTime() : Infinity;
+    const holdsCommand = current && current.type !== 'playback' && current.action && age < 180000;
+    if (!holdsCommand) await setTrading('prepare-latest', stored);
+    return NextResponse.json({ ok: true, stored, queued: false });
+  }
   await setTrading('prepare-latest', stored);
-  return NextResponse.json({ ok: true, stored });
+  await setTrading('command-latest', stored);
+  return NextResponse.json({ ok: true, stored, queued: true });
 }
 
 export async function GET(request: Request) {
