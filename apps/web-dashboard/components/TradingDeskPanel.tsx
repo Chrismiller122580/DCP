@@ -480,9 +480,22 @@ export function TradingDeskPanel() {
         <table className="w-full text-sm text-cyan-100/80">
           <thead><tr className="border-b border-cyan-900"><th className="text-left py-1.5">Time</th><th className="text-left py-1.5">Type</th><th className="text-left py-1.5">Status</th></tr></thead>
           <tbody>
-            {recentTx.map((tx, i) => (
-              <tr key={i} className="border-b border-cyan-950"><td className="py-1.5">{tx.time}</td><td className="py-1.5">{tx.type}</td><td className="py-1.5 text-cyan-300">{tx.status}</td></tr>
-            ))}
+            {recentTx.map((tx, i) => {
+              let time = tx.time || '';
+              try {
+                const d = new Date(time);
+                if (!isNaN(d.getTime())) {
+                  time = d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+                }
+              } catch {}
+              return (
+                <tr key={i} className="border-b border-cyan-950">
+                  <td className="py-1.5 text-xs whitespace-nowrap">{time}</td>
+                  <td className="py-1.5">{tx.type}</td>
+                  <td className="py-1.5 text-cyan-300">{tx.status}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </Section>
