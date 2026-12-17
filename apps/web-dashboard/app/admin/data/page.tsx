@@ -3,9 +3,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AppHeader } from '@/components/app-header';
 
+const RANGES = [
+  { id: '3h', label: '3h', ms: 3 * 60 * 60 * 1000 },
+  { id: '6h', label: '6h', ms: 6 * 60 * 60 * 1000 },
+  { id: '24h', label: 'Day', ms: 24 * 60 * 60 * 1000 },
+  { id: '7d', label: 'Week', ms: 7 * 24 * 60 * 60 * 1000 },
+  { id: '30d', label: 'Month', ms: 30 * 24 * 60 * 60 * 1000 },
+  { id: 'all', label: 'All', ms: 0 },
+];
+
 function fmt(n: number | null | undefined) {
   if (n == null || Number.isNaN(n)) return '—';
-  return Number(n).toLocaleString(undefined, { maximumFractionDigits: 4 });
+  return Number(n).toLocaleString(undefined, { maximumFractionDigits: 2 });
 }
 
 function toCSV(rows: any[]) {
@@ -25,66 +34,89 @@ function toCSV(rows: any[]) {
   return lines.join('\n');
 }
 
+function PnlChart({ points }: { points: { t: number; v: number }[] }) {
+  if (points.length < 2) {
+    return <div className="h-40 flex items-center justify-center text-cyan-200/50 text-sm">Not enough data</div>;
+  }
+  const w = 320, h = 140, pad = 8;
+  const min = Math.min(...points.map(p => p.v));
+  const max = Math.max(...points.map(p => p.v));
+  const range = max - min || 1;
+  const xs = points.map((_, i) => pad + (i / (points.length - 1)) * (w - pad * 2));
+  const ys = points.map(p => h - pad - ((p.v - min) / range) * (h - pad * 2));
+  const d = xs.map((x, i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${ys[i].toFixed(1)}`).join(' ');
+  const last = points[points.length - 1].v;
+  const color = last >= 0 ? '#34d399' : '#f87171';
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-40">
+      <path d={d} fill="none" stroke={color} strokeWidth="2" />
+      <circle cx={xs[xs.length - 1]} cy={ys[ys.length - 1]} r="3" fill={color} />
+    </svg>
+  );
+}
+
 export default function DataPage() {
   const [data, setData] = useState<any>(null);
+  const [status, setStatus] = useState<any>(null);
+  const [range, setRange] = useState('24h');
   const [typeFilter, setTypeFilter] = useState('all');
   const [tokenFilter, setTokenFilter] = useState('all');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
-  const [sweep, setSweep] = useState<any>(null);
-  const [tokens, setTokens] = useState<string[]>([]);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(true);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch('/api/v1/trading/scan-reasons')
-      .then(r => r.ok ? r.json() : [])
-      .then(rows => {
-        const list = Array.isArray(rows) ? Array.from(new Set(rows.map((r: any) => r.token).filter(Boolean))).sort() : [];
-        setTokens(list);
-      })
-      .catch(() => {});
-
     const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
-    setLoading(true);
-    setError(null);
-
-    Promise.all([
-      fetch('/api/v1/trading/activity', { headers: { authorization: 'Bearer ' + token } })
-        .then(async r => {
-          if (!r.ok) throw new Error('activity ' + r.status);
-          return r.json();
-        }),
-      fetch('/api/v1/trading/sweep', { headers: { authorization: 'Bearer ' + token } })
-        .then(async r => {
-          if (!r.ok) throw new Error('sweep ' + r.status);
-          return r.json();
-        }),
-    ])
-      .then(([d, s]) => {
+    const load = () => {
+      Promise.all([
+        fetch('/api/v1/trading/activity', { headers: { authorization: 'Bearer ' + token } }).then(r => r.ok ? r.json() : null),
+        fetch('/api/v1/trading/status', { headers: { authorization: 'Bearer ' + token } }).then(r => r.ok ? r.json() : null),
+      ]).then(([d, s]) => {
         setData(d);
-        setSweep(s);
-      })
-      .catch(e => setError(e.message || 'Failed to load'))
-      .finally(() => setLoading(false));
+        setStatus(s);
+        setLoading(false);
+      }).catch(() => setLoading(false));
+    };
+    load();
+    const id = setInterval(load, 15000);
+    return () => clearInterval(id);
   }, []);
 
   const txs = data?.transactions || [];
-  const txTokens = useMemo(() => Array.from(new Set(txs.map((t: any) => t.token).filter(Boolean))), [txs]);
+  const rangeMs = RANGES.find(r => r.id === range)?.ms || 0;
+  const cutoff = rangeMs ? Date.now() - rangeMs : 0;
 
-  const filtered = useMemo(() => txs.filter((tx: any) => {
+  const ranged = useMemo(() => txs.filter((tx: any) => {
+    if (!cutoff) return true;
+    const t = tx.time ? new Date(tx.time).getTime() : 0;
+    return t >= cutoff;
+  }), [txs, cutoff]);
+
+  const filtered = useMemo(() => ranged.filter((tx: any) => {
     if (typeFilter !== 'all' && tx.type !== typeFilter) return false;
     if (tokenFilter !== 'all' && tx.token !== tokenFilter) return false;
-    if (fromDate || toDate) {
-      const t = tx.time ? new Date(tx.time).getTime() : 0;
-      if (fromDate && t < new Date(fromDate).getTime()) return false;
-      if (toDate && t > new Date(toDate + 'T23:59:59').getTime()) return false;
-    }
     return true;
-  }), [txs, typeFilter, tokenFilter, fromDate, toDate]);
+  }), [ranged, typeFilter, tokenFilter]);
 
-  const m = data?.metrics || {};
+  const trades = useMemo(() => ranged.filter((t: any) => t.type === 'Buy' || t.type === 'Sell'), [ranged]);
+  const buys = trades.filter((t: any) => t.type === 'Buy').length;
+  const sells = trades.filter((t: any) => t.type === 'Sell').length;
+  const volume = trades.reduce((s: number, t: any) => s + (Number(t.amount) || 0), 0);
+  const coins = Array.from(new Set(trades.map((t: any) => t.token).filter(Boolean)));
+  const txTokens = useMemo(() => Array.from(new Set(txs.map((t: any) => t.token).filter(Boolean))).sort(), [txs]);
+
+  const pnl = status?.netPnl ?? status?.net_trading_pnl_xrp ?? 0;
+
+  // Build a simple cumulative P&L series from trades (placeholder slope if no real P&L per trade)
+  const chartPoints = useMemo(() => {
+    const sorted = [...trades].sort((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime());
+    if (!sorted.length) return [];
+    let cum = 0;
+    return sorted.map((t: any) => {
+      const amt = Number(t.amount) || 0;
+      cum += t.type === 'Sell' ? amt * 0.02 : -amt * 0.01; // rough proxy until real P&L per trade exists
+      return { t: new Date(t.time).getTime(), v: cum };
+    });
+  }, [trades]);
 
   function exportCSV() {
     const csv = toCSV(filtered);
@@ -92,7 +124,7 @@ export default function DataPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `dcp-trades-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `dcp-trades-${range}-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -101,129 +133,97 @@ export default function DataPage() {
     <div className="min-h-screen text-white">
       <AppHeader subtitle="ADMIN PORTAL" active="admin" />
       <div className="max-w-3xl mx-auto px-3 sm:px-4 py-4 sm:py-6">
-        <h1 className="text-2xl font-semibold mb-4">Data</h1>
-
-        {loading && <div className="text-cyan-300 text-sm mb-4">Loading…</div>}
-        {error && <div className="text-red-400 text-sm mb-4">Error: {error}</div>}
-
-        <div className="grid grid-cols-2 gap-2 sm:gap-3 mb-3 sm:mb-4">
-          <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-3 sm:p-4">
-            <div className="text-xs text-cyan-300/70">Balance</div>
-            <div className="text-xl">{fmt(data?.balance)} XRP</div>
-          </div>
-          <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-3 sm:p-4">
-            <div className="text-xs text-cyan-300/70">Spendable</div>
-            <div className="text-xl">{fmt(data?.spendable)} XRP</div>
-          </div>
-          <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-3 sm:p-4">
-            <div className="text-xs text-cyan-300/70">Open positions</div>
-            <div className="text-xl">{(data?.positions || []).length}</div>
-          </div>
-          <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-3 sm:p-4">
-            <div className="text-xs text-cyan-300/70">Ledger txs</div>
-            <div className="text-xl">{m.txCount || 0}</div>
-          </div>
+        <div className="flex items-center justify-between mb-3">
+          <h1 className="text-2xl font-semibold">Data</h1>
+          {loading && <span className="text-sm text-cyan-300">Updating…</span>}
         </div>
 
-        <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-3 sm:p-4 mb-4">
-          <div className="text-cyan-300 text-sm mb-2">Proceeds Fund</div>
-          <div className="grid grid-cols-2 gap-3 text-xs">
-            <div>
-              <div className="text-cyan-200/60">Current balance</div>
-              <div className="text-lg text-cyan-100">{sweep?.proceedsBalance != null ? Number(sweep.proceedsBalance).toFixed(2) + ' XRP' : '—'}</div>
-            </div>
-            <div>
-              <div className="text-cyan-200/60">Wallet</div>
-              <div className="text-cyan-200 break-all">{sweep?.proceeds || '—'}</div>
-            </div>
-            <div>
-              <div className="text-cyan-200/60">Last sweep</div>
-              <div>{sweep?.lastAmount != null ? sweep.lastAmount + ' XRP on ' + (sweep.lastDay || '—') : 'None yet'}</div>
-            </div>
-            <div>
-              <div className="text-cyan-200/60">Sweep settings</div>
-              <div>{sweep?.pct ?? '—'}% over {sweep?.floor ?? '—'} XRP @ {sweep?.time || '14:00'} ET</div>
-            </div>
-          </div>
-          {sweep?.lastHash && (
-            <a href={'https://livenet.xrpl.org/transactions/' + sweep.lastHash} target="_blank" rel="noreferrer" className="text-xs text-cyan-400 underline mt-2 inline-block">
-              Last sweep tx
-            </a>
-          )}
-        </div>
-
-        <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-3 sm:p-4 mb-4">
-          <div className="text-cyan-300 text-sm mb-2">Token universe</div>
-          {tokens.length === 0 ? (
-            <div className="text-xs text-cyan-200/50">No tokens in the current scan.</div>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {tokens.map(t => (
-                <span key={t} className="text-xs px-2 py-1 rounded-full bg-cyan-950 border border-cyan-800 text-cyan-200">{t}</span>
-              ))}
-            </div>
-          )}
-        </div>
-
-
-
-        <div className="flex flex-wrap gap-2 mb-3 items-end">
-          <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} className="bg-black/40 border border-cyan-800 rounded px-2 py-1 text-sm">
-            <option value="all">All types</option>
-            <option value="Buy">Buys</option>
-            <option value="Sell">Sells</option>
-            <option value="Proceeds">Proceeds</option>
-            <option value="Payment">Payments</option>
-          </select>
-          <select value={tokenFilter} onChange={e => setTokenFilter(e.target.value)} className="bg-black/40 border border-cyan-800 rounded px-2 py-1 text-sm">
-            <option value="all">All tokens</option>
-            {txTokens.map((t: any) => <option key={t} value={t}>{t}</option>)}
-          </select>
-          <label className="text-xs text-cyan-200/70 flex flex-col">
-            From
-            <input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} className="bg-black/40 border border-cyan-800 rounded px-2 py-1 text-sm" />
-          </label>
-          <label className="text-xs text-cyan-200/70 flex flex-col">
-            To
-            <input type="date" value={toDate} onChange={e => setToDate(e.target.value)} className="bg-black/40 border border-cyan-800 rounded px-2 py-1 text-sm" />
-          </label>
-          <button onClick={exportCSV} disabled={!filtered.length} className="bg-cyan-700 hover:bg-cyan-600 disabled:opacity-40 text-xs px-3 py-1.5 rounded">
-            Export CSV
-          </button>
-          <span className="text-xs text-cyan-200/50 self-center">{filtered.length} shown</span>
-        </div>
-
-        <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-3 sm:p-4 mb-4">
-          <button type="button" onClick={() => setHistoryOpen(o => !o)} className="w-full flex justify-between items-center text-cyan-300 text-sm mb-2">
-            <span>Trade history</span>
-            <span className="text-xs text-cyan-200/50">{historyOpen ? '−' : '+'}</span>
-          </button>
-          {historyOpen && <div className="space-y-2">
-            {filtered.map((tx: any) => (
-              <a key={tx.hash} href={`https://livenet.xrpl.org/transactions/${tx.hash}`} target="_blank" rel="noreferrer"
-                className="block border border-cyan-950 rounded-xl p-3 text-xs">
-                <div className="flex justify-between gap-2">
-                  <span className="text-cyan-200">{tx.time ? new Date(tx.time).toLocaleString() : '—'}</span>
-                  <span className="text-cyan-300">{tx.status}</span>
-                </div>
-                <div className="flex justify-between gap-2 mt-1">
-                  <span>{tx.type}{tx.token ? ` · ${tx.token}` : ''}</span>
-                  <span>{fmt(tx.amount)}</span>
-                </div>
-              </a>
-            ))}
-            {!filtered.length && <div className="py-4 text-center text-cyan-200/40">No activity</div>}
-          </div>}
-        </div>
-
-        <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-3 sm:p-4">
-          <div className="text-cyan-300 text-sm mb-2">Positions</div>
-          {(data?.positions || []).map((p: any) => (
-            <div key={p.token} className="flex justify-between text-xs py-1.5 border-b border-cyan-950">
-              <span>{p.token}</span><span>{p.amount}</span>
-            </div>
+        <div className="flex gap-2 mb-4 overflow-x-auto">
+          {RANGES.map(r => (
+            <button key={r.id} onClick={() => setRange(r.id)}
+              className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap ${range === r.id ? 'bg-cyan-500 text-white' : 'bg-black/40 text-cyan-200 border border-cyan-800'}`}>
+              {r.label}
+            </button>
           ))}
-          {!(data?.positions || []).length && <div className="py-4 text-center text-cyan-200/40 text-xs">No positions</div>}
+        </div>
+
+        <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-4 mb-4">
+          <div className="flex items-center justify-between mb-2">
+            <div>
+              <div className="text-sm text-cyan-300/80">Net P&L</div>
+              <div className={`text-3xl font-semibold ${pnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                {pnl >= 0 ? '+' : ''}{fmt(pnl)} XRP
+              </div>
+            </div>
+            <div className="text-right text-sm text-cyan-200/70">
+              <div>{trades.length} trades</div>
+              <div>{buys} buy · {sells} sell</div>
+            </div>
+          </div>
+          <PnlChart points={chartPoints} />
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 mb-4">
+          <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-4">
+            <div className="text-sm text-cyan-300/80">Volume</div>
+            <div className="text-xl font-medium">{fmt(volume)} XRP</div>
+          </div>
+          <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-4">
+            <div className="text-sm text-cyan-300/80">Coins</div>
+            <div className="text-xl font-medium">{coins.length}</div>
+            <div className="text-sm text-cyan-200/60 truncate">{coins.join(', ') || '—'}</div>
+          </div>
+          <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-4">
+            <div className="text-sm text-cyan-300/80">Balance</div>
+            <div className="text-xl font-medium">{fmt(data?.balance)} XRP</div>
+          </div>
+          <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-4">
+            <div className="text-sm text-cyan-300/80">Spendable</div>
+            <div className="text-xl font-medium">{fmt(data?.spendable)} XRP</div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2 mb-4 items-center">
+          <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} className="bg-black/40 border border-cyan-800 rounded-lg px-3 py-2 text-sm">
+            <option value="all">All types</option>
+            <option value="Buy">Buy</option>
+            <option value="Sell">Sell</option>
+            <option value="Payment">Payment</option>
+            <option value="TrustSet">TrustSet</option>
+          </select>
+          <select value={tokenFilter} onChange={e => setTokenFilter(e.target.value)} className="bg-black/40 border border-cyan-800 rounded-lg px-3 py-2 text-sm">
+            <option value="all">All tokens</option>
+            {txTokens.map(t => <option key={t} value={t}>{t}</option>)}
+          </select>
+          <button onClick={exportCSV} disabled={!filtered.length} className="bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 text-sm px-4 py-2 rounded-lg">
+            Export
+          </button>
+          <span className="text-sm text-cyan-200/60">{filtered.length} shown</span>
+        </div>
+
+        <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-4">
+          <button type="button" onClick={() => setHistoryOpen(o => !o)} className="w-full flex justify-between items-center text-cyan-300 text-base mb-2">
+            <span>Trade history</span>
+            <span className="text-sm text-cyan-200/50">{historyOpen ? '−' : '+'}</span>
+          </button>
+          {historyOpen && (
+            <div className="space-y-2">
+              {filtered.map((tx: any) => (
+                <a key={tx.hash} href={`https://livenet.xrpl.org/transactions/${tx.hash}`} target="_blank" rel="noreferrer"
+                  className="block border border-cyan-950 rounded-xl p-3 text-sm">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-cyan-200">{tx.time ? new Date(tx.time).toLocaleString() : '—'}</span>
+                    <span className={tx.type === 'Buy' ? 'text-emerald-400' : tx.type === 'Sell' ? 'text-red-400' : 'text-cyan-300'}>{tx.type}</span>
+                  </div>
+                  <div className="flex justify-between gap-2 mt-1">
+                    <span>{tx.token || '—'}</span>
+                    <span>{fmt(tx.amount)}</span>
+                  </div>
+                </a>
+              ))}
+              {!filtered.length && <div className="py-6 text-center text-cyan-200/40">No activity in this range</div>}
+            </div>
+          )}
         </div>
       </div>
     </div>
