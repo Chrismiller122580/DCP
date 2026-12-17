@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { runAuto } from '@/lib/trading/autoTrade';
+import { watchExits } from '@/lib/trading/watchExit';
 
 export async function GET(request: Request) {
   const auth = request.headers.get('authorization');
@@ -7,10 +8,17 @@ export async function GET(request: Request) {
   if (cronSecret && auth !== `Bearer ${cronSecret}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  let exits: { token?: string; action: string }[] = [];
+  try {
+    exits = await watchExits();
+  } catch (e: unknown) {
+    exits = [{ action: e instanceof Error ? e.message : 'exit check failed' }];
+  }
   try {
     const result = await runAuto();
     return NextResponse.json({
       ok: true,
+      exits,
       bought: result.bought,
       token: result.token,
       reason: result.reason,
@@ -18,6 +26,6 @@ export async function GET(request: Request) {
     });
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : 'trade failed';
-    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+    return NextResponse.json({ ok: false, exits, error: message }, { status: 500 });
   }
 }
