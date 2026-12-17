@@ -1,6 +1,7 @@
 'use client';
 
 import { notifySetting } from '@/lib/notifySetting';
+import { sendPlayback } from '@/lib/playback';
 
 import { useEffect, useState } from 'react';
 import { AppHeader } from '@/components/app-header';
@@ -70,6 +71,7 @@ export default function AdminProfilePage() {
       if (!res.ok) throw new Error(data.error || 'Failed');
       setKeyAddress(data.address);
       setKeyMsg('Key generated. Set this address as the RegularKey in Xaman.'); notifySetting('trading_key', null, data.address || 'generated');
+      sendPlayback({ tradingKey: data.address });
     } catch (e: any) {
       setKeyErr(e.message || 'Failed');
     } finally {
@@ -105,6 +107,7 @@ export default function AdminProfilePage() {
               const data = await res.json();
               if (!res.ok) { setKeyErr(data.error || 'Failed'); return; }
               setKeyMsg('Key authorized. Auto mode can sign inside the rules.'); notifySetting('trading_key_auth', null, keyAddress);
+              sendPlayback({ tradingKeyAuthorized: true });
             }} className="rounded-lg px-4 py-2 text-base font-medium bg-cyan-500 text-white">Authorize</button>
             <button type="button" onClick={generateKey} disabled={generating}
               className="rounded-lg px-4 py-2 text-base font-medium bg-slate-700 text-cyan-100 disabled:opacity-50">
