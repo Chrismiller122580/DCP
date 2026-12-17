@@ -486,6 +486,8 @@ export function TradingDeskPanel() {
       es = new EventSource('/api/v1/trading/live?token=' + encodeURIComponent(token));
       es.addEventListener('book', (ev) => {
         const data = JSON.parse((ev as MessageEvent).data);
+        if (data.status?.risk_level != null && !prefsLoaded) setRiskLevel(Number(data.status.risk_level));
+        if (data.status?.goal?.target_xrp != null && !prefsLoaded) setGoal(Number(data.status.goal.target_xrp));
         if (data.status) {
           setStatus((prev: any) => {
             const live = ledgerRef.current;
@@ -550,7 +552,7 @@ export function TradingDeskPanel() {
   };
 
   const lockSig = status?.locks?.risk ? `${status.locks.risk.locked}:${status.locks.risk.value?.risk_level}` : '';
-  const statusRisk = status?.riskLevel;
+  const statusRisk = status?.risk_level;
   useEffect(() => {
     if (!prefsLoaded || !status) return;
     const key = `${riskLevel}|${lockSig}|${statusRisk}`;
@@ -709,6 +711,20 @@ export function TradingDeskPanel() {
   const reserve = Number(status?.reserve_xrp ?? (status?.balance != null && status?.spendable != null ? Number(status.balance) - Number(status.spendable) : NaN));
   const nextPayout = Math.max(0, xrpBal - Number(floorXrp || 0)) * (Number(sweepPct) || 0) / 100;
   const modeLabel = mode === 'auto' ? 'Auto' : mode === 'exits' ? 'Exits only' : 'Paused';
+  const scoredBook = scanReasons.map((r: any) => scoreToken(r, rules));
+  const passedBook = scoredBook.filter((r) => r.pass);
+  const closest = [...scoredBook].sort((a, b) => a.fails.length - b.fails.length || (b.move ?? -999) - (a.move ?? -999))[0];
+  const bookLine = !scoredBook.length
+    ? 'No scan yet'
+    : passedBook.length
+      ? `${passedBook.length} of ${scoredBook.length} passed. ${passedBook.map((r) => r.token).join(', ')} ready.`
+      : `0 of ${scoredBook.length} passed. Closest is ${closest.token}${closest.move != null ? `, ${closest.move > 0 ? '+' : ''}${closest.move}%` : ''}.`;
+  const shownConflicts = (agreement?.conflicts || []).filter((row: { field: string }) => {
+    if (row.field !== 'Risk') return true;
+    if (!prefsLoaded) return false;
+    const confirmed = Number(status?.risk_level);
+    return !(Number.isFinite(confirmed) && confirmed === Number(riskLevel));
+  });
 
   return (
     <div className="rounded-3xl p-5 mb-4 sm:mb-8 bg-gradient-to-b from-cyan-950 via-teal-950 to-slate-950 border border-cyan-800/30 shadow-xl">
@@ -757,6 +773,7 @@ export function TradingDeskPanel() {
         </div>
         <button type="button" onClick={() => setShowUsd(v => !v)} className="text-cyan-300" aria-label={showUsd ? 'Show amounts in XRP' : 'Show amounts in USD'}>{showUsd ? 'USD' : 'XRP'}</button>
       </div>
+      <div className="text-sm text-cyan-100 mb-4">{bookLine}</div>
       <div className="rounded-xl border border-cyan-900/40 bg-black/30 px-3 py-3 mb-3">
         <div className="text-xs tracking-widest text-cyan-300">WALLET HOLDINGS</div>
         <div className="mt-3 space-y-2">
@@ -782,10 +799,10 @@ export function TradingDeskPanel() {
           ))}
         </div>
       </div>
-      {agreement?.conflicts?.length > 0 && (
+      {shownConflicts.length > 0 && (
         <div className="mb-3 rounded-xl border border-amber-400/50 bg-amber-950/30 px-3 py-3">
           <div className="text-xs tracking-widest text-amber-200">DESK AND BOT DISAGREE</div>
-          {agreement.conflicts.map((c: { field: string; desk: string; bot: string }) => (
+          {shownConflicts.map((c: { field: string; desk: string; bot: string }) => (
             <div key={c.field} className="text-sm text-amber-50 mt-1">{c.field}: desk {c.desk} · bot {c.bot}</div>
           ))}
           <div className="flex flex-wrap gap-2 mt-3">
@@ -795,7 +812,7 @@ export function TradingDeskPanel() {
           <div className="text-xs text-amber-100/70 mt-2">Use these, or Tell the bot, sends these numbers. The card stays until the bot’s next scan uses them.</div>
         </div>
       )}
-      {agreement && agreement.conflicts?.length === 0 && (
+      {prefsLoaded && agreement && shownConflicts.length === 0 && (
         <div className="mb-3 text-sm text-emerald-300">Desk and bot are using the same rules.</div>
       )}
       <div className="flex flex-wrap gap-2 mb-3">
