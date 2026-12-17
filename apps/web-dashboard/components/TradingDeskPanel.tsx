@@ -269,8 +269,8 @@ export function TradingDeskPanel() {
   ];
   const totalValue = xrpBal + positions.reduce((s, p) => s + (Number(p.valueXrp) || 0), 0);
 
-  const btn = "rounded-full px-4 py-2.5 text-base font-medium bg-gradient-to-r from-cyan-500 to-teal-400 text-white shadow-md hover:opacity-90 disabled:opacity-50";
-  const btnSecondary = "rounded-full px-4 py-2.5 text-base font-medium bg-gradient-to-r from-teal-700 to-cyan-800 text-white shadow-md hover:opacity-90";
+  const btn = "rounded-lg px-3 py-2 text-sm font-medium bg-cyan-500 text-white hover:bg-cyan-400 disabled:opacity-50";
+  const btnSecondary = "rounded-lg px-3 py-2 text-sm font-medium bg-slate-700 text-cyan-100 hover:bg-slate-600";
 
   const Section = ({ id, title, children }: { id: keyof typeof open; title: string; children: React.ReactNode }) => (
     <div className="bg-black/30 backdrop-blur rounded-2xl mb-2 border border-cyan-900/40">
@@ -338,8 +338,8 @@ export function TradingDeskPanel() {
           <div className="text-lg font-semibold mt-1">{suggestion.mode?.toUpperCase()} · Risk {suggestion.riskLevel} · {suggestion.intervalMin}m</div>
           <p className="text-sm text-cyan-100/80 mt-2">{suggestion.reason}</p>
           <div className="flex gap-2 mt-3">
-            <button onClick={() => decide('accepted')} className="rounded-full px-5 py-2.5 text-base bg-cyan-500 text-white">Accept</button>
-            <button onClick={() => decide('denied')} className="rounded-full px-5 py-2.5 text-base bg-slate-700 text-white">Deny</button>
+            <button onClick={() => decide('accepted')} className="rounded-lg px-4 py-2 text-sm bg-cyan-500 text-white">Accept</button>
+            <button onClick={() => decide('denied')} className="rounded-lg px-4 py-2 text-sm bg-slate-700 text-white">Deny</button>
           </div>
         </div>
       )}
