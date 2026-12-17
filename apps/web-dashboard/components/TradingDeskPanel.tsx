@@ -137,6 +137,7 @@ export function TradingDeskPanel() {
   const [status, setStatus] = useState<any>(null);
   const [signLink, setSignLink] = useState<any>(null);
   const [preparing, setPreparing] = useState(false);
+  const [sweeping, setSweeping] = useState(false);
   const [showWallet, setShowWallet] = useState(false);
   const [copied, setCopied] = useState(false);
   const [positions, setPositions] = useState<any[]>([]);
@@ -710,6 +711,36 @@ export function TradingDeskPanel() {
   const holding = Number(status?.total_wallet_value_xrp ?? status?.balance ?? xrpBal);
   const reserve = Number(status?.reserve_xrp ?? (status?.balance != null && status?.spendable != null ? Number(status.balance) - Number(status.spendable) : NaN));
   const nextPayout = Math.max(0, xrpBal - Number(floorXrp || 0)) * (Number(sweepPct) || 0) / 100;
+  const sweepNow = async () => {
+    setSweeping(true);
+    const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+    try {
+      const res = await fetch('/api/v1/trading/sweep', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
+        body: JSON.stringify({ confirm: 'SWEEP_PROCEEDS', now: true }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data.ok && data.amount != null) {
+        setProceedsLast({ amount: data.amount, day: 'today' });
+        setBuyNote(`Swept ${data.amount} XRP to the proceeds wallet.`);
+        notify('Sweep sent', data.amount + ' XRP');
+      } else if (data.code === 'BELOW_MINIMUM') {
+        setBuyNote(`Nothing to sweep. The sweep is ${sweepPct}% and that is ${data.amount ?? 0} XRP.`);
+      } else if (data.code === 'KEY_NOT_AUTHORIZED') {
+        setBuyNote('Sweep did not send. The trading key is not authorized.');
+      } else if (data.code === 'ALREADY_SWEPT') {
+        setBuyNote('Already swept today.');
+      } else {
+        setBuyNote(data.error || 'Sweep did not send.');
+      }
+    } catch {
+      setBuyNote('Sweep did not reach the server.');
+    } finally {
+      setSweeping(false);
+    }
+  };
+
   const modeLabel = mode === 'auto' ? 'Auto' : mode === 'exits' ? 'Exits only' : 'Paused';
   const scoredBook = scanReasons.map((r: any) => scoreToken(r, rules));
   const passedBook = scoredBook.filter((r) => r.pass);
@@ -754,8 +785,11 @@ export function TradingDeskPanel() {
         </div>
         <div className="rounded-xl bg-black/40 border border-cyan-800/40 p-3">
           <div className="text-sm text-cyan-200">Proceeds</div>
-          <div className="text-4xl font-semibold text-white whitespace-nowrap">{proceedsBalance != null ? proceedsBalance.toFixed(0) : '—'}</div>
-          <div className="text-sm text-cyan-200/80 mt-1">{proceedsLast?.amount != null ? `Last ${proceedsLast.amount}` : 'No sweep yet'}</div>
+          <div className="text-4xl font-semibold text-white whitespace-nowrap">{money(nextPayout).replace(' XRP', '')}</div>
+          <div className="text-sm text-cyan-200/80 mt-1">{proceedsLast?.amount != null ? `Last sweep ${proceedsLast.amount}` : 'Nothing swept yet'}</div>
+          <button type="button" disabled={sweeping} onClick={sweepNow} className="mt-2 rounded-lg px-3 py-2 text-sm font-medium bg-cyan-400 text-slate-950 disabled:opacity-50">
+            {sweeping ? 'Sweeping…' : 'Sweep now'}
+          </button>
         </div>
       </div>
       <div className="grid grid-cols-3 gap-2 mb-3">
