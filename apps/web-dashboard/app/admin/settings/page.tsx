@@ -1,5 +1,6 @@
-import { notifySetting } from '@/lib/notifySetting';
 'use client';
+
+import { notifySetting } from '@/lib/notifySetting';
 
 import { useEffect, useState } from 'react';
 import { AppHeader } from '@/components/app-header';
