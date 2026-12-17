@@ -42,7 +42,12 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const body = await request.json().catch(() => ({}));
-  const cfg = await getTrading('sweep', { pct: 50, floor: FLOOR_DEFAULT, time: '14:00', lastDay: null });
+  let cfg = await getTrading('sweep', { pct: 50, floor: FLOOR_DEFAULT, time: '14:00', lastDay: null });
+  try {
+    const prefs = await getTrading('preferences', {});
+    if (prefs && prefs.floorXrp != null) cfg = { ...cfg, floor: Number(prefs.floorXrp) };
+    if (prefs && prefs.sweepPct != null) cfg = { ...cfg, pct: Number(prefs.sweepPct) };
+  } catch {}
   if (body.pct != null || body.floor != null) {
     const next = { ...cfg, pct: body.pct ?? cfg.pct, floor: body.floor ?? cfg.floor };
     await setTrading('sweep', next);
