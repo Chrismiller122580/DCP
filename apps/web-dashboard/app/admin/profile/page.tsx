@@ -1,3 +1,4 @@
+import { notifySetting } from '@/lib/notifySetting';
 'use client';
 
 import { useEffect, useState } from 'react';
@@ -67,7 +68,7 @@ export default function AdminProfilePage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed');
       setKeyAddress(data.address);
-      setKeyMsg('Key generated. Set this address as the RegularKey in Xaman.');
+      setKeyMsg('Key generated. Set this address as the RegularKey in Xaman.'); notifySetting('trading_key', null, data.address || 'generated');
     } catch (e: any) {
       setKeyErr(e.message || 'Failed');
     } finally {
@@ -102,7 +103,7 @@ export default function AdminProfilePage() {
               });
               const data = await res.json();
               if (!res.ok) { setKeyErr(data.error || 'Failed'); return; }
-              setKeyMsg('Key authorized. Auto mode can sign inside the rules.');
+              setKeyMsg('Key authorized. Auto mode can sign inside the rules.'); notifySetting('trading_key_auth', null, keyAddress);
             }} className="rounded-full px-4 py-2 text-sm font-medium bg-gradient-to-r from-cyan-500 to-teal-400 text-white">Authorize key</button>
             <button type="button" onClick={generateKey} disabled={generating}
               className="rounded-full px-4 py-2 text-sm font-medium bg-gradient-to-r from-cyan-500 to-teal-400 text-white disabled:opacity-50">
