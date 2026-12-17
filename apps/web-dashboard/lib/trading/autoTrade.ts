@@ -86,6 +86,9 @@ export async function runAuto(opts: { token?: string; dry?: boolean } = {}) {
     quotes: quotes.map(publicQuote),
     last: recent[0] || null,
     bought: false as boolean,
+    token: undefined as string | undefined,
+    reason: undefined as string | undefined,
+    trade: undefined as { token: string; at: string; xrp: number; ok: boolean; hash?: string; result: string } | undefined,
   };
 
   if (opts.dry) return view;
