@@ -128,19 +128,19 @@ export default function AdminPortalPage() {
 
   return (
     <div className="min-h-screen text-white">
-      <AppHeader subtitle="ADMIN PORTAL" active="admin" />
+      <AppHeader
+        subtitle="ADMIN PORTAL"
+        active="admin"
+        merchantsToggle={{
+          show: showMerchants,
+          onToggle: () => setShowMerchants(s => !s),
+        }}
+      />
 
       <div className="max-w-7xl mx-auto px-6 py-8">
         <TradingDeskPanel />
 
-        <div className="mt-12">
-          <button
-            onClick={() => setShowMerchants(!showMerchants)}
-            className="btn btn-secondary mb-4"
-          >
-            {showMerchants ? 'Hide' : 'Show'} Merchant & API Management
-          </button>
-
+        <div className="mt-12" id="merchants">
           {showMerchants && (
             <>
               <div className="dcp-api-panel flex flex-wrap items-center gap-3 mb-8">
