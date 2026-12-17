@@ -7,14 +7,20 @@ export default function AdminSettingsPage() {
   const [prefs, setPrefs] = useState<any>(null);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const token = () => (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token');
 
   useEffect(() => {
-    fetch('/api/v1/user/preferences', {
-      headers: { 'authorization': 'Bearer ' + (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || '' : '') },
-    })
-      .then(r => r.ok ? r.json() : null)
+    fetch('/api/v1/user/preferences', { headers: { authorization: 'Bearer ' + token() } })
+      .then(async r => {
+        if (!r.ok) throw new Error('Failed to load (' + r.status + ')');
+        return r.json();
+      })
       .then(setPrefs)
-      .catch(() => {});
+      .catch(e => setError(e.message || 'Failed'))
+      .finally(() => setLoading(false));
   }, []);
 
   async function save(partial: any) {
@@ -23,14 +29,16 @@ export default function AdminSettingsPage() {
     try {
       const res = await fetch('/api/v1/user/preferences', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'authorization': 'Bearer ' + (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || '' : '') },
+        headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token() },
         body: JSON.stringify(partial),
       });
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Save failed');
       setPrefs(data);
       setMsg('Saved');
-    } catch {
-      setMsg('Save failed');
+      setTimeout(() => setMsg(''), 2000);
+    } catch (e: any) {
+      setMsg(e.message || 'Save failed');
     } finally {
       setSaving(false);
     }
@@ -39,41 +47,75 @@ export default function AdminSettingsPage() {
   return (
     <div className="min-h-screen text-white">
       <AppHeader subtitle="ADMIN PORTAL" active="admin" />
-      <div className="max-w-3xl mx-auto px-6 py-8">
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8">
         <h1 className="text-2xl font-semibold mb-6">Settings</h1>
+
+        {loading && <div className="text-cyan-300 text-sm">Loading…</div>}
+        {error && <div className="text-red-400 text-sm mb-4">{error}</div>}
+
         {prefs && (
-          <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-5 space-y-4">
-            <div>
-              <label className="text-xs text-cyan-300/70">Goal (XRP / 30d)</label>
-              <input type="number" defaultValue={prefs.goalXrp} onBlur={(e) => save({ goalXrp: Number(e.target.value) })}
-                className="w-full bg-black/40 border border-cyan-800 rounded px-2 py-1 mt-1" />
+          <div className="space-y-4">
+            <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-5 space-y-4">
+              <div className="text-cyan-300 text-sm">Trading</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs text-cyan-300/70">Goal (XRP / 30d)</label>
+                  <input type="number" defaultValue={prefs.goalXrp ?? 20} onBlur={(e) => save({ goalXrp: Number(e.target.value) })}
+                    className="w-full bg-black/40 border border-cyan-800 rounded px-2 py-1.5 mt-1" />
+                </div>
+                <div>
+                  <label className="text-xs text-cyan-300/70">Risk Level (1–5)</label>
+                  <input type="number" min={1} max={5} defaultValue={prefs.riskLevel ?? 3} onBlur={(e) => save({ riskLevel: Number(e.target.value) })}
+                    className="w-full bg-black/40 border border-cyan-800 rounded px-2 py-1.5 mt-1" />
+                </div>
+                <div>
+                  <label className="text-xs text-cyan-300/70">Daily loss limit (XRP)</label>
+                  <input type="number" defaultValue={prefs.dailyLossLimitXrp ?? 8} onBlur={(e) => save({ dailyLossLimitXrp: Number(e.target.value) })}
+                    className="w-full bg-black/40 border border-cyan-800 rounded px-2 py-1.5 mt-1" />
+                </div>
+                <div>
+                  <label className="text-xs text-cyan-300/70">Scan interval (minutes)</label>
+                  <select defaultValue={prefs.intervalMin ?? 30} onChange={(e) => save({ intervalMin: Number(e.target.value) })}
+                    className="w-full bg-black/40 border border-cyan-800 rounded px-2 py-1.5 mt-1">
+                    <option value={15}>15</option>
+                    <option value={30}>30</option>
+                    <option value={60}>60</option>
+                    <option value={240}>240</option>
+                  </select>
+                </div>
+              </div>
             </div>
-            <div>
-              <label className="text-xs text-cyan-300/70">Risk Level (1-5)</label>
-              <input type="number" min={1} max={5} defaultValue={prefs.riskLevel} onBlur={(e) => save({ riskLevel: Number(e.target.value) })}
-                className="w-full bg-black/40 border border-cyan-800 rounded px-2 py-1 mt-1" />
+
+            <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-5 space-y-4">
+              <div className="text-cyan-300 text-sm">Sweep</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs text-cyan-300/70">Sweep % of excess</label>
+                  <input type="number" min={0} max={100} defaultValue={prefs.sweepPct ?? 50} onBlur={(e) => save({ sweepPct: Number(e.target.value) })}
+                    className="w-full bg-black/40 border border-cyan-800 rounded px-2 py-1.5 mt-1" />
+                </div>
+                <div>
+                  <label className="text-xs text-cyan-300/70">Floor (XRP kept)</label>
+                  <input type="number" min={0} defaultValue={prefs.floorXrp ?? 1000} onBlur={(e) => save({ floorXrp: Number(e.target.value) })}
+                    className="w-full bg-black/40 border border-cyan-800 rounded px-2 py-1.5 mt-1" />
+                </div>
+              </div>
+              <div className="text-xs text-cyan-200/50">Sweeps run daily at 14:00 ET. 0% keeps all; 100% sweeps everything above the floor.</div>
             </div>
-            <div>
-              <label className="text-xs text-cyan-300/70">Daily loss limit (XRP)</label>
-              <input type="number" defaultValue={prefs.dailyLossLimitXrp} onBlur={(e) => save({ dailyLossLimitXrp: Number(e.target.value) })}
-                className="w-full bg-black/40 border border-cyan-800 rounded px-2 py-1 mt-1" />
+
+            <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-5 space-y-3">
+              <div className="text-cyan-300 text-sm">Alerts</div>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={!!prefs.notificationsEnabled} onChange={(e) => save({ notificationsEnabled: e.target.checked })} />
+                Browser notifications
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={prefs.soundEnabled !== false} onChange={(e) => save({ soundEnabled: e.target.checked })} />
+                Sound chime
+              </label>
             </div>
-            <div>
-              <label className="text-xs text-cyan-300/70">Scan interval (minutes)</label>
-              <select defaultValue={prefs.intervalMin} onChange={(e) => save({ intervalMin: Number(e.target.value) })}
-                className="w-full bg-black/40 border border-cyan-800 rounded px-2 py-1 mt-1">
-                <option value={15}>15</option><option value={30}>30</option><option value={60}>60</option><option value={240}>240</option>
-              </select>
-            </div>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={!!prefs.notificationsEnabled} onChange={(e) => save({ notificationsEnabled: e.target.checked })} />
-              Notifications
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={prefs.soundEnabled !== false} onChange={(e) => save({ soundEnabled: e.target.checked })} />
-              Sound
-            </label>
-            {msg && <div className="text-xs text-cyan-300">{msg}</div>}
+
+            {msg && <div className="text-sm text-cyan-300">{msg}</div>}
             {saving && <div className="text-xs text-cyan-200/50">Saving…</div>}
           </div>
         )}
