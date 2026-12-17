@@ -1,3 +1,4 @@
+import { notifySetting } from '@/lib/notifySetting';
 'use client';
 
 import { useEffect, useState } from 'react';
@@ -36,6 +37,7 @@ export default function AdminSettingsPage() {
       if (!res.ok) throw new Error(data.error || 'Save failed');
       setPrefs(data);
       setMsg('Saved');
+      notifySetting('preferences', prefs, data);
       setTimeout(() => setMsg(''), 2000);
     } catch (e: any) {
       setMsg(e.message || 'Save failed');
