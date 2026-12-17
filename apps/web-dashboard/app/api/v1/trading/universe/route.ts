@@ -2,7 +2,21 @@ import { NextResponse } from 'next/server';
 import { getTrading, setTrading } from '@/lib/tradingStore';
 
 const WALLET = 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71';
-const KNOWN = ['BEAR','BCHAMP','FUZZY','PHNIX','EVR','XAH','DROP','FARM','PHX','RLUSD','BTC','SOLO','CORE','CSC','VGB','ETH','ELS'];
+const FALLBACK = ['BEAR','BCHAMP','FUZZY','PHNIX','EVR','XAH','DROP','FARM','PHX','RLUSD','BTC','SOLO','CORE','CSC','VGB','ETH','ELS'];
+
+async function marketNames() {
+  try {
+    const res = await fetch('https://api.xrpscan.com/api/v1/tokens?limit=40', { headers: { accept: 'application/json' }, cache: 'no-store' });
+    const data = await res.json();
+    if (!Array.isArray(data)) return FALLBACK;
+    const names = data
+      .filter((row) => !row?.disabled && Number(row?.amms) >= 8 && /^[A-Za-z0-9]{2,12}$/.test(String(row?.code || '')))
+      .map((row) => String(row.code).toUpperCase());
+    return names.length ? names : FALLBACK;
+  } catch {
+    return FALLBACK;
+  }
+}
 
 function isAdmin(request: Request) {
   const auth = request.headers.get('authorization') || '';
@@ -48,7 +62,7 @@ async function trustLines() {
   return lines;
 }
 
-async function catalogFor(enabled: Set<string>) {
+async function catalogFor(enabled: Set<string>, off: Set<string>) {
   const lines = await trustLines();
   const reasons = await getTrading('scan-reasons', []);
   const scanned = new Set<string>();
@@ -58,7 +72,7 @@ async function catalogFor(enabled: Set<string>) {
       if (token) scanned.add(token);
     }
   }
-  const names = [...new Set([...lines.keys(), ...scanned, ...KNOWN, ...enabled])];
+  const names = [...new Set([...lines.keys(), ...scanned, ...(await marketNames()), ...enabled])];
   const catalog = names.map((token) => {
     const tradable = lines.has(token);
     const reason = tradable
@@ -66,7 +80,7 @@ async function catalogFor(enabled: Set<string>) {
       : scanned.has(token)
         ? 'No trust line. The bot can see it, but a buy will not go through until Xaman has the line.'
         : 'No trust line, and the bot has not priced this name.';
-    return { token, tradable, enabled: tradable && enabled.has(token), reason };
+    return { token, tradable, enabled: tradable && enabled.has(token) && !off.has(token), reason };
   });
   catalog.sort((a, b) => Number(b.tradable) - Number(a.tradable) || a.token.localeCompare(b.token));
   return { lines, catalog };
@@ -76,10 +90,24 @@ export async function GET(request: Request) {
   if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   try {
     const stored = await getTrading('universe', null);
+    const off = new Set(clean(stored?.off));
     const enabled = new Set(clean(stored?.tokens));
-    const { catalog } = await catalogFor(enabled);
+    const { lines } = await catalogFor(enabled, off);
+    for (const token of lines.keys()) if (!off.has(token)) enabled.add(token);
+    const { catalog } = await catalogFor(enabled, off);
     const tokens = catalog.filter((row) => row.enabled).map((row) => row.token);
-    return NextResponse.json({ tokens, catalog, saved: !!stored?.tokens });
+    const previous = clean(stored?.tokens).join(',');
+    if (tokens.join(',') !== previous) {
+      await setTrading('universe', { tokens, off: [...off], at: new Date().toISOString() });
+      const command = {
+        type: 'command', action: 'set_universe', pending: true, source: 'desk',
+        payload: { tokens, note: 'New trust lines are on. Scan these names.' },
+        receivedAt: new Date().toISOString(),
+      };
+      await setTrading('prepare-latest', command);
+      await setTrading('command-latest', command);
+    }
+    return NextResponse.json({ tokens, catalog, saved: true });
   } catch (e: any) {
     return NextResponse.json({ error: e.message || 'Name search failed' }, { status: 500 });
   }
@@ -90,14 +118,19 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => ({}));
   const asked = clean(body.tokens);
   let picture;
+  let off = new Set<string>();
   try {
-    picture = await catalogFor(new Set(asked));
+    const stored = await getTrading('universe', null);
+    off = new Set(clean(stored?.off));
+    for (const token of clean(stored?.tokens)) if (!asked.includes(token)) off.add(token);
+    for (const token of asked) off.delete(token);
+    picture = await catalogFor(new Set(asked), off);
   } catch (e: any) {
     return NextResponse.json({ error: e.message || 'Could not check trust lines' }, { status: 500 });
   }
   const tokens = picture.catalog.filter((row) => row.enabled).map((row) => row.token);
   const blocked = picture.catalog.filter((row) => asked.includes(row.token) && !row.tradable).map((row) => ({ token: row.token, reason: row.reason }));
-  const row = { tokens, at: new Date().toISOString() };
+  const row = { tokens, off: [...off], at: new Date().toISOString() };
   const command = {
     type: 'command',
     action: 'set_universe',
