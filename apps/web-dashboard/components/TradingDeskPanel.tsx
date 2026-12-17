@@ -58,14 +58,42 @@ function scoreToken(row: ScanRow, rules: ScoreRules) {
 
 const BUY_LABELS = ['Poor Buy', 'Weak', 'Fair', 'Good', 'Good Buy'];
 
-function localRating(row: { token?: string; pass?: boolean; move?: number | null; fails?: string[] }) {
-  const fails = row.fails || [];
-  const fees = fails.some(f => f.includes('fees'));
-  if (fees || (row.move != null && row.move < 0)) return { rating: 1, label: 'Poor Buy', reason: fails[0] || 'Move is negative' };
-  if (row.pass && row.move != null && row.move >= 5) return { rating: 5, label: 'Good Buy', reason: 'Desk passed and the move is strong' };
-  if (row.pass) return { rating: 4, label: 'Good', reason: 'Desk passed' };
-  if (fails.length <= 1) return { rating: 3, label: 'Fair', reason: fails[0] || 'One rule is in the way' };
-  return { rating: 2, label: 'Weak', reason: fails[0] || 'More than one rule failed' };
+type Advice = {
+  token: string;
+  min24hMove: number;
+  minVolumePace: number;
+  maxSpreadPct: number;
+  rating: number;
+  label: string;
+  reason: string;
+};
+
+function suggestRules(rows: { token: string; move: number | null; pace: number | null; spread: number | null; fails: string[]; score: number }[], rules: ScoreRules): Advice | null {
+  if (!rows.length) return null;
+  const clean = rows.filter(r => (r.move == null || r.move >= 0) && !r.fails.some(f => f.includes('fees') || f.includes('too big')));
+  const pool = (clean.length ? clean : rows).slice().sort((a, b) => (b.move ?? -100) - (a.move ?? -100) || b.score - a.score);
+  const best = pool[0];
+  let min24hMove = rules.min24hMove;
+  let minVolumePace = rules.minVolumePace;
+  let maxSpreadPct = rules.maxSpreadPct;
+  if (best.move != null && best.move < min24hMove) min24hMove = Math.max(0, Math.floor(best.move * 10) / 10);
+  if (best.pace != null && best.pace < minVolumePace) minVolumePace = Math.max(0.2, Math.floor(best.pace * 10) / 10);
+  if (best.spread != null && best.spread > maxSpreadPct) maxSpreadPct = Math.min(4, Math.ceil(best.spread * 10) / 10);
+  const pass = (best.move == null || (best.move >= min24hMove && best.move <= 20))
+    && (best.pace == null || best.pace >= minVolumePace)
+    && (best.spread == null || best.spread <= maxSpreadPct);
+  let rating = 3;
+  if (best.move != null && best.move < 0) rating = 1;
+  else if (!pass) rating = 2;
+  else if ((best.move ?? 0) >= 5) rating = 5;
+  else if ((best.move ?? 0) >= 2) rating = 4;
+  const labels = ['Poor Buy', 'Weak', 'Fair', 'Good', 'Good Buy'];
+  return {
+    token: best.token,
+    min24hMove, minVolumePace, maxSpreadPct, rating,
+    label: labels[rating - 1],
+    reason: `${best.token}: min move ${min24hMove}%, min volume ${minVolumePace}x, max spread ${maxSpreadPct}%`,
+  };
 }
 
 const WALLET = 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71';
@@ -116,7 +144,7 @@ export function TradingDeskPanel() {
   const [controlsLocked, setControlsLocked] = useState(false);
   const [suggestion, setSuggestion] = useState<any>(null);
   const [suggesting, setSuggesting] = useState(false);
-  const [aiRate, setAiRate] = useState<{ token: string; rating: number; label: string; reason: string } | null>(null);
+  const [aiAdvice, setAiAdvice] = useState<Advice | null>(null);
   const [vote, setVote] = useState('');
   const [scanning, setScanning] = useState(false);
   const [nextScan, setNextScan] = useState<string | null>(null);
@@ -259,9 +287,6 @@ export function TradingDeskPanel() {
       .catch(() => {});
   }, []);
 
-  const scoredBook = [...scanReasons].map(r => scoreToken(r, rules)).sort((a, b) => Number(b.pass) - Number(a.pass) || b.score - a.score);
-  const bestPick = scoredBook[0];
-
   const requestSuggestion = async () => {
     setSuggesting(true);
     const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
@@ -269,17 +294,31 @@ export function TradingDeskPanel() {
       const ai = await fetch('/api/v1/trading/ai-suggest', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
-        body: JSON.stringify({ mode, riskLevel, intervalMin, balance: status?.balance, reasons: scanReasons.slice(0, 5), pick: bestPick ? { token: bestPick.token, pass: bestPick.pass, fail: bestPick.fails[0] || '', move: bestPick.move, pace: bestPick.pace, spread: bestPick.spread } : undefined }),
+        body: JSON.stringify({ mode, riskLevel, intervalMin, balance: status?.balance, reasons: scanReasons.slice(0, 5), rules }),
       }).then(r => r.json());
       if (ai.suggestion) {
-        const rating = Math.max(1, Math.min(5, Number(ai.suggestion.rating) || 3));
-        const rated = { token: ai.suggestion.token || bestPick?.token || '', rating, label: BUY_LABELS[rating - 1], reason: ai.suggestion.reason || 'AI suggestion' };
-        setAiRate(rated);
+        const s = ai.suggestion;
+        const rating = Math.max(1, Math.min(5, Number(s.rating) || 3));
+        setAiAdvice({
+          token: String(s.token || ''),
+          min24hMove: Number.isFinite(Number(s.min24hMove)) ? Number(s.min24hMove) : rules.min24hMove,
+          minVolumePace: Number.isFinite(Number(s.minVolumePace)) ? Number(s.minVolumePace) : rules.minVolumePace,
+          maxSpreadPct: Number.isFinite(Number(s.maxSpreadPct)) ? Number(s.maxSpreadPct) : rules.maxSpreadPct,
+          rating,
+          label: BUY_LABELS[rating - 1],
+          reason: s.reason || 'AI suggestion',
+        });
         setVote('');
         const res = await fetch('/api/v1/trading/suggestions', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
-          body: JSON.stringify({ mode: ai.suggestion.mode || mode, riskLevel: ai.suggestion.riskLevel ?? riskLevel, intervalMin: ai.suggestion.intervalMin ?? intervalMin, reason: rated.reason, market: { token: rated.token, rating, label: rated.label } }),
+          body: JSON.stringify({
+            mode: s.mode || mode,
+            riskLevel: s.riskLevel ?? riskLevel,
+            intervalMin: s.intervalMin ?? intervalMin,
+            reason: s.reason || 'AI suggestion',
+            market: { token: s.token, min24hMove: s.min24hMove, minVolumePace: s.minVolumePace, maxSpreadPct: s.maxSpreadPct, rating, label: BUY_LABELS[rating - 1] },
+          }),
         });
         if (res.ok) setSuggestion(await res.json());
       }
@@ -288,56 +327,6 @@ export function TradingDeskPanel() {
   };
 
   
-  const rateKey = bestPick ? `${bestPick.token}|${bestPick.pass}|${bestPick.fails[0] || ''}|${bestPick.move ?? ''}|${bestPick.pace ?? ''}|${bestPick.spread ?? ''}` : '';
-  useEffect(() => {
-    if (!bestPick) return;
-    let cancel = false;
-    setSuggesting(true);
-    const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
-    fetch('/api/v1/trading/ai-suggest', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
-      body: JSON.stringify({
-        mode, riskLevel, intervalMin, balance: status?.balance, reasons: scanReasons.slice(0, 5),
-        pick: { token: bestPick.token, pass: bestPick.pass, fail: bestPick.fails[0] || '', move: bestPick.move, pace: bestPick.pace, spread: bestPick.spread },
-      }),
-    }).then(r => r.json()).then(ai => {
-      if (cancel || !ai?.suggestion) return;
-      const rating = Math.max(1, Math.min(5, Number(ai.suggestion.rating) || 3));
-      setAiRate({ token: ai.suggestion.token || bestPick.token, rating, label: BUY_LABELS[rating - 1], reason: ai.suggestion.reason || '' });
-      setVote('');
-    }).catch(() => {}).finally(() => { if (!cancel) setSuggesting(false); });
-    return () => { cancel = true; };
-  }, [rateKey]);
-
-  const castVote = async (dir: 'up' | 'down') => {
-    if (!bestPick) return;
-    setVote(dir);
-    const shown = aiRate && aiRate.token === bestPick.token ? aiRate : localRating(bestPick);
-    const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
-    await fetch('/api/v1/trading/suggestions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
-      body: JSON.stringify({
-        mode, riskLevel, intervalMin,
-        reason: shown.reason,
-        decision: dir === 'up' ? 'accepted' : 'denied',
-        market: { token: bestPick.token, rating: shown.rating, label: shown.label, vote: dir },
-      }),
-    }).catch(() => {});
-    if (dir === 'up' && shown.rating >= 4 && bestPick.pass) {
-      setPreparing(true);
-      fetch('/api/v1/trading/prepare', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
-        body: JSON.stringify({ action: 'prepare', value: 'buy', token: bestPick.token }),
-      }).finally(() => setPreparing(false));
-      notify('Buy prepared', bestPick.token);
-    } else {
-      notify(dir === 'up' ? 'Marked a good buy' : 'Marked a poor buy', bestPick.token);
-    }
-  };
-
   const decide = async (decision: 'accepted' | 'denied') => {
     if (!suggestion) return;
     const token = localStorage.getItem('adminToken') || '';
@@ -427,6 +416,40 @@ export function TradingDeskPanel() {
     postControl('risk_level', riskLevel);
     sendPlayback({ riskLevel, riskLocked: false, riskAuthority: 'desk' });
   }, [riskLevel, lockSig, statusRisk]);
+
+
+  const scanKey = scanReasons.map((r: any) => `${r.token}:${String(r.reason || '').slice(0, 48)}`).join('|');
+  useEffect(() => {
+    if (!scanKey) return;
+    let cancel = false;
+    const scored = [...scanReasons].map(r => scoreToken(r, rules)).sort((a, b) => Number(b.pass) - Number(a.pass) || b.score - a.score);
+    const local = suggestRules(scored, rules);
+    if (!local) return;
+    const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
+    fetch('/api/v1/trading/ai-suggest', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
+      body: JSON.stringify({
+        mode, riskLevel, intervalMin, balance: status?.balance, rules, reasons: scanReasons.slice(0, 8),
+        pick: { token: local.token, min24hMove: local.min24hMove, minVolumePace: local.minVolumePace, maxSpreadPct: local.maxSpreadPct },
+      }),
+    }).then(r => r.json()).then(ai => {
+      if (cancel || !ai?.suggestion) return;
+      const s = ai.suggestion;
+      const rating = Math.max(1, Math.min(5, Number(s.rating) || local.rating));
+      setAiAdvice({
+        token: String(s.token || local.token),
+        min24hMove: Math.max(0, Math.min(20, Number(s.min24hMove) || local.min24hMove)),
+        minVolumePace: Math.max(0.2, Math.min(5, Number(s.minVolumePace) || local.minVolumePace)),
+        maxSpreadPct: Math.max(0.5, Math.min(5, Number(s.maxSpreadPct) || local.maxSpreadPct)),
+        rating,
+        label: BUY_LABELS[rating - 1],
+        reason: s.reason || local.reason,
+      });
+      setVote('');
+    }).catch(() => {});
+    return () => { cancel = true; };
+  }, [scanKey, rules.min24hMove, rules.minVolumePace, rules.maxSpreadPct]);
 
   const toggleControls = () => {
     const next = !controlsLocked;
@@ -559,30 +582,6 @@ export function TradingDeskPanel() {
                 <div className="text-amber-300 text-sm">{best.fails[0]}</div>
               </div>
             )}
-            {best && (() => {
-              const shown = aiRate && aiRate.token === best.token ? aiRate : localRating(best);
-              const tone = shown.rating >= 4 ? 'bg-emerald-400' : shown.rating <= 2 ? 'bg-red-400' : 'bg-amber-300';
-              const toneText = shown.rating >= 4 ? 'text-emerald-400' : shown.rating <= 2 ? 'text-red-300' : 'text-amber-200';
-              return (
-                <div className="mt-3">
-                  <div className="flex justify-between text-xs text-cyan-200/70">
-                    <span>Poor Buy</span>
-                    <span className={toneText}>{suggesting ? 'Reading…' : shown.label}</span>
-                    <span>Good Buy</span>
-                  </div>
-                  <div className="mt-1 flex gap-1">
-                    {[1, 2, 3, 4, 5].map(n => (
-                      <div key={n} className={`h-2 flex-1 rounded ${n <= shown.rating ? tone : 'bg-slate-700'}`} />
-                    ))}
-                  </div>
-                  <div className="text-sm text-cyan-100/80 mt-2">{shown.reason}</div>
-                  <div className="flex gap-2 mt-2">
-                    <button type="button" onClick={() => castVote('down')} className={vote === 'down' ? btn : btnSecondary}>👎 Poor</button>
-                    <button type="button" onClick={() => castVote('up')} className={vote === 'up' ? btn : btnSecondary}>👍 Good</button>
-                  </div>
-                </div>
-              );
-            })()}
             {best && !walletBlocked && (
               <div className="flex flex-wrap gap-2 mt-3">
                 {!best.pass && fix && (
@@ -593,6 +592,58 @@ export function TradingDeskPanel() {
                 )}
               </div>
             )}
+            {(() => {
+              const local = suggestRules(scored, rules);
+              const idea = aiAdvice && local && aiAdvice.token === local.token ? aiAdvice : local;
+              if (!idea) return null;
+              const tone = idea.rating >= 4 ? 'bg-emerald-400' : idea.rating <= 2 ? 'bg-red-400' : 'bg-amber-300';
+              const toneText = idea.rating >= 4 ? 'text-emerald-400' : idea.rating <= 2 ? 'text-red-300' : 'text-amber-200';
+              const apply = () => {
+                const next = { ...rules, min24hMove: idea.min24hMove, minVolumePace: idea.minVolumePace, maxSpreadPct: idea.maxSpreadPct };
+                setRules(next);
+                saveToServer({ min24hMove: next.min24hMove, minVolumePace: next.minVolumePace, maxSpreadPct: next.maxSpreadPct });
+                sendPlayback({ rules: next });
+                setVote('up');
+                const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+                fetch('/api/v1/trading/suggestions', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
+                  body: JSON.stringify({ mode, riskLevel, intervalMin, reason: idea.reason, decision: 'accepted', market: { ...idea, vote: 'up' } }),
+                }).catch(() => {});
+                notify('Rules updated', `${idea.min24hMove}% · ${idea.minVolumePace}x · ${idea.maxSpreadPct}%`);
+              };
+              const reject = () => {
+                setVote('down');
+                const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+                fetch('/api/v1/trading/suggestions', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
+                  body: JSON.stringify({ mode, riskLevel, intervalMin, reason: idea.reason, decision: 'denied', market: { ...idea, vote: 'down' } }),
+                }).catch(() => {});
+                notify('Suggestion skipped', idea.token);
+              };
+              return (
+                <div className="mt-3">
+                  <div className="text-xs tracking-widest text-cyan-300 mb-2">AI SUGGESTS</div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div><div className="text-xs text-cyan-200/70">Min move %</div><div className="text-lg font-semibold text-white">{idea.min24hMove}</div></div>
+                    <div><div className="text-xs text-cyan-200/70">Min volume</div><div className="text-lg font-semibold text-white">{idea.minVolumePace}x</div></div>
+                    <div><div className="text-xs text-cyan-200/70">Max spread %</div><div className="text-lg font-semibold text-white">{idea.maxSpreadPct}</div></div>
+                  </div>
+                  <div className="flex justify-between text-xs text-cyan-200/70 mt-3">
+                    <span>Poor Buy</span><span className={toneText}>{idea.label}</span><span>Good Buy</span>
+                  </div>
+                  <div className="mt-1 flex gap-1">
+                    {[1, 2, 3, 4, 5].map(n => <div key={n} className={`h-2 flex-1 rounded ${n <= idea.rating ? tone : 'bg-slate-700'}`} />)}
+                  </div>
+                  <div className="text-sm text-cyan-100/80 mt-2">{idea.reason}</div>
+                  <div className="flex gap-2 mt-2">
+                    <button type="button" onClick={reject} className={vote === 'down' ? btn : btnSecondary}>👎</button>
+                    <button type="button" onClick={apply} className={vote === 'up' ? btn : btnSecondary}>👍 Use these</button>
+                  </div>
+                </div>
+              );
+            })()}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3">
               <label className="text-xs text-cyan-200">Min move %
                 <input type="number" step="0.1" value={rules.min24hMove} onChange={(e) => setRule('min24hMove', Number(e.target.value))} className="mt-1 w-full bg-slate-800 border border-cyan-700 rounded-lg px-2 py-2 text-base text-white" />
