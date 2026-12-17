@@ -32,10 +32,19 @@ export default function DataPage() {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [sweep, setSweep] = useState<any>(null);
+  const [tokens, setTokens] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    fetch('/api/v1/trading/scan-reasons')
+      .then(r => r.ok ? r.json() : [])
+      .then(rows => {
+        const list = Array.isArray(rows) ? Array.from(new Set(rows.map((r: any) => r.token).filter(Boolean))).sort() : [];
+        setTokens(list);
+      })
+      .catch(() => {});
+
     const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
     setLoading(true);
     setError(null);
@@ -169,6 +178,18 @@ export default function DataPage() {
         </div>
 
         <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-3 sm:p-4 mb-4">
+          <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-3 sm:p-4 mb-4">
+            <div className="text-cyan-300 text-sm mb-2">Token universe</div>
+            {tokens.length === 0 ? (
+              <div className="text-xs text-cyan-200/50">No tokens in the current scan.</div>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {tokens.map(t => (
+                  <span key={t} className="text-xs px-2 py-1 rounded-full bg-cyan-950 border border-cyan-800 text-cyan-200">{t}</span>
+                ))}
+              </div>
+            )}
+          </div>
           <div className="text-cyan-300 text-sm mb-2">Trade history</div>
           <div className="space-y-2">
             {filtered.map((tx: any) => (
