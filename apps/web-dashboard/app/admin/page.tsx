@@ -48,8 +48,8 @@ export default function AdminPortalPage() {
     setError(null);
     try {
       const [m, d] = await Promise.all([
-        apiFetch('/v1/admin/merchants', { adminKey }),
-        apiFetch('/v1/admin/webhook-deliveries?limit=30', { adminKey }),
+        apiFetch('/v1/admin/merchants', { adminKey, headers: { authorization: 'Bearer ' + (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token') } }),
+        apiFetch('/v1/admin/webhook-deliveries?limit=30', { adminKey, headers: { authorization: 'Bearer ' + (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token') } }),
       ]);
       setMerchants(m);
       setDeliveries(d);
