@@ -16,7 +16,7 @@ export async function POST(request: Request) {
     await setTrading('playback-latest', stored);
     const current = await getTrading('prepare-latest', null);
     const age = current?.receivedAt ? Date.now() - new Date(current.receivedAt).getTime() : Infinity;
-    const sticky = current?.action === 'apply_rules' || current?.action === 'ask_bot';
+    const sticky = current?.action === 'apply_rules' || current?.action === 'ask_bot' || current?.action === 'set_universe';
     const holdsCommand = current && current.type !== 'playback' && current.action && age < (sticky ? 1800000 : 180000);
     if (!holdsCommand) await setTrading('prepare-latest', stored);
     return NextResponse.json({ ok: true, stored, queued: false });
