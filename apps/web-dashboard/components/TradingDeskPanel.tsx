@@ -699,6 +699,16 @@ export function TradingDeskPanel() {
   );
 
   const visibleScans = showAllScans ? scanReasons : scanReasons.slice(0, 4);
+  const money = (amount: number) => {
+    const n = Number(amount);
+    if (!Number.isFinite(n)) return '—';
+    if (showUsd) return xrpUsd ? `$${(n * xrpUsd).toLocaleString(undefined, { maximumFractionDigits: 2 })}` : '…';
+    return `${n.toLocaleString(undefined, { maximumFractionDigits: 2 })} XRP`;
+  };
+  const holding = Number(status?.total_wallet_value_xrp ?? status?.balance ?? xrpBal);
+  const reserve = Number(status?.reserve_xrp ?? (status?.balance != null && status?.spendable != null ? Number(status.balance) - Number(status.spendable) : NaN));
+  const nextPayout = Math.max(0, xrpBal - Number(floorXrp || 0)) * (Number(sweepPct) || 0) / 100;
+  const modeLabel = mode === 'auto' ? 'Auto' : mode === 'exits' ? 'Exits only' : 'Paused';
 
   return (
     <div className="rounded-3xl p-5 mb-4 sm:mb-8 bg-gradient-to-b from-cyan-950 via-teal-950 to-slate-950 border border-cyan-800/30 shadow-xl">
@@ -716,52 +726,39 @@ export function TradingDeskPanel() {
         <button onClick={copyWallet} className="text-sm text-cyan-400">{copied ? 'Copied' : 'Copy'}</button>
       </div>
 
-      <div className={`rounded-3xl px-3 sm:px-4 py-3 sm:py-4 mb-3 text-center border ${mode === 'auto' ? 'bg-cyan-500/20 border-cyan-400' : mode === 'exits' ? 'bg-teal-700/30 border-teal-400' : 'bg-slate-700/40 border-slate-500'}`}>
-        <div className="text-base tracking-widest text-cyan-100">TRADING MODE</div>
-        <div className="text-4xl font-semibold mt-1">{mode === 'auto' ? 'AUTO' : mode === 'exits' ? 'EXITS ONLY' : 'PAUSED'}</div>
-        {pausedByRisk && <div className="text-sm text-red-300 mt-1">Paused by daily loss</div>}
-      </div>
-      {mode !== 'paused' && (
-        <div className="flex items-center justify-center gap-3 mb-4 text-sm">
-          <span className={`inline-block w-2 h-2 rounded-full ${ledgerLive ? 'bg-cyan-400 animate-pulse' : 'bg-cyan-700'}`} />
-          <span className="text-cyan-300/80">
-            {ledgerLive ? 'Ledger live' : (scanning ? 'Connecting…' : (nextScan ? `Next scan ${new Date(nextScan).toLocaleTimeString()}` : 'Connecting…'))}
-          </span>
-          {scanning && (
-            <span className="flex gap-0.5">
-              <span className="w-1 h-1 bg-cyan-400 rounded-full animate-bounce" style={{animationDelay:'0ms'}} />
-              <span className="w-1 h-1 bg-cyan-400 rounded-full animate-bounce" style={{animationDelay:'150ms'}} />
-              <span className="w-1 h-1 bg-cyan-400 rounded-full animate-bounce" style={{animationDelay:'300ms'}} />
-            </span>
-          )}
-        </div>
-      )}
-      <div className="rounded-xl border border-cyan-900/40 bg-black/30 px-3 py-3 mb-3">
-        <div className="flex items-center justify-between">
-          <div className="text-xs tracking-widest text-cyan-300">WALLET HOLDINGS</div>
-          <button type="button" onClick={() => setShowUsd(v => !v)} className="text-cyan-300 text-sm" aria-label={showUsd ? 'Show amounts in XRP' : 'Show amounts in USD'}>
-            <span className="mr-1">{showUsd ? 'USD' : 'XRP'}</span>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="inline align-text-bottom">
-              <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
-              <circle cx="12" cy="12" r="2.5" />
-              {showUsd && <path d="M4 20L20 4" />}
-            </svg>
-          </button>
-        </div>
-        {([
-          ['Total holding', Number(status?.total_wallet_value_xrp ?? status?.balance ?? xrpBal)],
-          ['Reserve', Number(status?.reserve_xrp ?? (status?.balance != null && status?.spendable != null ? Number(status.balance) - Number(status.spendable) : NaN))],
-          ['Next payout', Math.max(0, xrpBal - Number(floorXrp || 0)) * (Number(sweepPct) || 0) / 100],
-        ] as [string, number][]).map(([label, amount]) => {
-          const n = Number(amount);
-          const text = !Number.isFinite(n) ? '—' : showUsd ? (xrpUsd ? `$${(n * xrpUsd).toLocaleString(undefined, { maximumFractionDigits: 2 })}` : '…') : `${n.toLocaleString(undefined, { maximumFractionDigits: 2 })} XRP`;
-          return (
-            <div key={label} className="flex justify-between items-baseline mt-2">
-              <span className="text-sm text-cyan-200">{label}</span>
-              <span className="text-base font-semibold text-white whitespace-nowrap">{text}</span>
+      <div className="grid grid-cols-2 gap-3 mb-3">
+        <div className="rounded-xl bg-black/40 border border-cyan-800/40 p-3">
+          <div className="text-sm text-cyan-200">Net P&L</div>
+          <button type="button" onClick={() => setPnlMode(m => m === 'xrp' ? 'pct' : 'xrp')} className="text-left">
+            <div className={`text-4xl font-semibold whitespace-nowrap ${pnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+              {pnlMode === 'xrp' ? <>{pnl >= 0 ? '+' : ''}{pnl.toFixed(2)}</> : <>{pnl >= 0 ? '+' : ''}{progress.toFixed(1)}%</>}
             </div>
-          );
-        })}
+          </button>
+          <div className="text-sm text-cyan-200/80 mt-1">Goal {goal} · {pnlMode === 'xrp' ? `${progress.toFixed(0)}%` : `${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)} XRP`}</div>
+        </div>
+        <div className="rounded-xl bg-black/40 border border-cyan-800/40 p-3">
+          <div className="text-sm text-cyan-200">Proceeds</div>
+          <div className="text-4xl font-semibold text-white whitespace-nowrap">{proceedsBalance != null ? proceedsBalance.toFixed(0) : '—'}</div>
+          <div className="text-sm text-cyan-200/80 mt-1">{proceedsLast?.amount != null ? `Last ${proceedsLast.amount}` : 'No sweep yet'}</div>
+        </div>
+      </div>
+      <div className="grid grid-cols-3 gap-2 mb-3">
+        {([['Holding', holding], ['Reserve', reserve], ['Next payout', nextPayout]] as [string, number][]).map(([label, amount]) => (
+          <div key={label} className="rounded-xl bg-black/30 border border-cyan-900/40 px-2 py-2">
+            <div className="text-xs text-cyan-200/70">{label}</div>
+            <div className="text-lg font-semibold text-white mt-1">{money(amount)}</div>
+          </div>
+        ))}
+      </div>
+      <div className="flex items-center justify-between mb-4 text-sm">
+        <div className="flex items-center gap-2 text-cyan-200">
+          <span className={`inline-block w-2 h-2 rounded-full ${ledgerLive ? 'bg-cyan-400 animate-pulse' : 'bg-cyan-700'}`} />
+          <span>{modeLabel}{pausedByRisk ? ' · daily loss pause' : ''} · {ledgerLive ? 'Ledger live' : 'Connecting…'}</span>
+        </div>
+        <button type="button" onClick={() => setShowUsd(v => !v)} className="text-cyan-300" aria-label={showUsd ? 'Show amounts in XRP' : 'Show amounts in USD'}>{showUsd ? 'USD' : 'XRP'}</button>
+      </div>
+      <div className="rounded-xl border border-cyan-900/40 bg-black/30 px-3 py-3 mb-3">
+        <div className="text-xs tracking-widest text-cyan-300">WALLET HOLDINGS</div>
         <div className="mt-3 space-y-2">
           {allTokens.map((p) => (
             <div key={p.token} className="rounded-xl border border-cyan-950 px-3 py-2">
@@ -785,25 +782,6 @@ export function TradingDeskPanel() {
           ))}
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 mb-4">
-        <div className="rounded-xl bg-black/40 border border-cyan-800/40 p-3">
-          <div className="text-base text-cyan-100">Net P&L</div>
-          <button type="button" onClick={() => setPnlMode(m => m === 'xrp' ? 'pct' : 'xrp')} className="text-left">
-            <div className={`text-3xl font-semibold whitespace-nowrap ${pnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-              {pnlMode === 'xrp'
-                ? <>{pnl >= 0 ? '+' : ''}{pnl.toFixed(2)} <span className="text-lg">XRP</span></>
-                : <>{pnl >= 0 ? '+' : ''}{progress.toFixed(1)}%</>}
-            </div>
-          </button>
-          <div className="text-base text-cyan-100 mt-1">Goal {goal} · {pnlMode === 'xrp' ? `${progress.toFixed(0)}%` : `${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)} XRP`}</div>
-        </div>
-        <div className="rounded-xl bg-black/40 border border-cyan-800/40 p-3">
-          <div className="text-base text-cyan-100">Proceeds</div>
-          <div className="text-3xl font-semibold text-cyan-100 whitespace-nowrap">{proceedsBalance != null ? proceedsBalance.toFixed(0) : '—'} <span className="text-lg">XRP</span></div>
-          <div className="text-base text-cyan-100 mt-1">{proceedsLast?.amount != null ? `Last ${proceedsLast.amount}` : 'No sweep yet'}</div>
-        </div>
-      </div>
-
       {agreement?.conflicts?.length > 0 && (
         <div className="mb-3 rounded-xl border border-amber-400/50 bg-amber-950/30 px-3 py-3">
           <div className="text-xs tracking-widest text-amber-200">DESK AND BOT DISAGREE</div>
