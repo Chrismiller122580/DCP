@@ -261,7 +261,7 @@ export function TradingDeskPanel() {
   const pausedByRisk = pnl < -dailyLossLimit;
 
   const xrpBal = Number(status?.balance ?? status?.spendable ?? 0);
-  const lineTokens = lines.filter(l => !positions.some(p => p.token === l.token)).map(l => ({ token: l.token, amount: l.amount, valueXrp: '', pnl: '' }));
+  const lineTokens = lines.filter(l => !positions.some(p => p.token === l.token) && Number(l.amount) !== 0).map(l => ({ token: l.token, amount: l.amount, valueXrp: '', pnl: '' }));
   const allTokens = [
     { token: 'XRP', amount: xrpBal ? xrpBal.toFixed(2) : '—', valueXrp: status?.spendable != null ? `spendable ${Number(status.spendable).toFixed(2)}` : '', pnl: '' },
     ...positions.map(p => ({ token: p.token, amount: p.amount, valueXrp: p.valueXrp ? `${p.valueXrp} XRP` : '', pnl: p.pnl ?? '' })),
@@ -269,8 +269,8 @@ export function TradingDeskPanel() {
   ];
   const totalValue = xrpBal + positions.reduce((s, p) => s + (Number(p.valueXrp) || 0), 0);
 
-  const btn = "rounded-full px-4 py-2.5 text-sm font-medium bg-gradient-to-r from-cyan-500 to-teal-400 text-white shadow-md hover:opacity-90 disabled:opacity-50";
-  const btnSecondary = "rounded-full px-4 py-2.5 text-sm font-medium bg-gradient-to-r from-teal-700 to-cyan-800 text-white shadow-md hover:opacity-90";
+  const btn = "rounded-full px-5 py-3 text-base font-medium bg-gradient-to-r from-cyan-500 to-teal-400 text-white shadow-md hover:opacity-90 disabled:opacity-50";
+  const btnSecondary = "rounded-full px-5 py-3 text-base font-medium bg-gradient-to-r from-teal-700 to-cyan-800 text-white shadow-md hover:opacity-90";
 
   const Section = ({ id, title, children }: { id: keyof typeof open; title: string; children: React.ReactNode }) => (
     <div className="bg-black/30 backdrop-blur rounded-2xl mb-3 border border-cyan-900/40">
@@ -287,26 +287,26 @@ export function TradingDeskPanel() {
     <div className="rounded-3xl p-3 sm:p-5 mb-4 sm:mb-8 bg-gradient-to-b from-cyan-950 via-teal-950 to-slate-950 border border-cyan-800/30 shadow-xl">
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-2xl font-semibold text-white">XRP Trading Desk</h2>
-        <button onClick={enableNotifs} className="text-xs text-cyan-300 underline">
+        <button onClick={enableNotifs} className="text-sm text-cyan-300 underline">
           {notifEnabled ? 'Notifications on' : 'Enable notifications'}
         </button>
       </div>
-      <p className="text-cyan-200/70 text-sm mb-4">Monitor positions, risk, and sign trades.</p>
+      <p className="text-cyan-200/70 text-base mb-4">Monitor positions, risk, and sign trades.</p>
 
       <div className="flex items-center gap-2 mb-4 text-sm">
         <span className="text-cyan-300/70">Trading wallet</span>
         <code className="text-cyan-200 text-xs">{showWallet ? WALLET : WALLET.slice(0, 8) + '…' + WALLET.slice(-6)}</code>
-        <button onClick={() => setShowWallet(!showWallet)} className="text-xs text-cyan-400">{showWallet ? 'Hide' : 'Reveal'}</button>
-        <button onClick={copyWallet} className="text-xs text-cyan-400">{copied ? 'Copied' : 'Copy'}</button>
+        <button onClick={() => setShowWallet(!showWallet)} className="text-sm text-cyan-400">{showWallet ? 'Hide' : 'Reveal'}</button>
+        <button onClick={copyWallet} className="text-sm text-cyan-400">{copied ? 'Copied' : 'Copy'}</button>
       </div>
 
       <div className={`rounded-2xl px-3 sm:px-4 py-3 sm:py-4 mb-3 text-center border ${mode === 'auto' ? 'bg-cyan-500/20 border-cyan-400' : mode === 'exits' ? 'bg-teal-700/30 border-teal-400' : 'bg-slate-700/40 border-slate-500'}`}>
-        <div className="text-xs tracking-widest text-cyan-200/70">TRADING MODE</div>
+        <div className="text-sm tracking-widest text-cyan-200/70">TRADING MODE</div>
         <div className="text-3xl font-semibold mt-1">{mode === 'auto' ? 'AUTO' : mode === 'exits' ? 'EXITS ONLY' : 'PAUSED'}</div>
-        {pausedByRisk && <div className="text-xs text-red-300 mt-1">Paused by daily loss</div>}
+        {pausedByRisk && <div className="text-sm text-red-300 mt-1">Paused by daily loss</div>}
       </div>
       {mode !== 'paused' && (
-        <div className="flex items-center justify-center gap-2 mb-3 text-xs">
+        <div className="flex items-center justify-center gap-2 mb-3 text-sm">
           <span className={`inline-block w-2 h-2 rounded-full ${scanning ? 'bg-cyan-400 animate-pulse' : 'bg-cyan-700'}`} />
           <span className="text-cyan-300/80">
             {scanning ? 'Scanning XRPL…' : (nextScan ? `Live · next scan ${new Date(nextScan).toLocaleTimeString()}` : 'Live · next scan soon')}
@@ -322,22 +322,22 @@ export function TradingDeskPanel() {
       )}
       {suggestion && (
         <div className="rounded-2xl px-4 py-4 mb-3 border border-cyan-400/60 bg-cyan-950/40">
-          <div className="text-xs tracking-widest text-cyan-300">AI SUGGESTION</div>
+          <div className="text-sm tracking-widest text-cyan-300">AI SUGGESTION</div>
           <div className="text-lg font-semibold mt-1">{suggestion.mode?.toUpperCase()} · Risk {suggestion.riskLevel} · {suggestion.intervalMin}m</div>
-          <p className="text-xs text-cyan-100/80 mt-2">{suggestion.reason}</p>
+          <p className="text-sm text-cyan-100/80 mt-2">{suggestion.reason}</p>
           <div className="flex gap-2 mt-3">
-            <button onClick={() => decide('accepted')} className="rounded-full px-4 py-2 text-sm bg-cyan-500 text-white">Accept</button>
-            <button onClick={() => decide('denied')} className="rounded-full px-4 py-2 text-sm bg-slate-700 text-white">Deny</button>
+            <button onClick={() => decide('accepted')} className="rounded-full px-5 py-2.5 text-base bg-cyan-500 text-white">Accept</button>
+            <button onClick={() => decide('denied')} className="rounded-full px-5 py-2.5 text-base bg-slate-700 text-white">Deny</button>
           </div>
         </div>
       )}
       <Section id="controls" title="Controls">
         <div className="flex justify-end mb-2">
-          <button onClick={toggleControls} className="text-xs text-cyan-300">{controlsLocked ? '🔒 Controls locked' : '🔓 Lock controls'}</button>
+          <button onClick={toggleControls} className="text-sm text-cyan-300">{controlsLocked ? '🔒 Controls locked' : '🔓 Lock controls'}</button>
         </div>
         <div className="space-y-4">
           <div>
-            <div className="text-xs text-cyan-200/70 mb-1">
+            <div className="text-sm text-cyan-200/70 mb-1">
               Goal +{goal} XRP / 30d · P&L {pnl.toFixed(2)} after fees ({progress.toFixed(0)}%)
               {pausedByRisk && <span className="ml-2 text-red-400">Paused by daily loss</span>}
             </div>
@@ -349,7 +349,7 @@ export function TradingDeskPanel() {
           </div>
 
           <div>
-            <div className="text-xs text-cyan-200/70 mb-1">Risk Level {riskLevel} – {riskLabels[riskLevel]}</div>
+            <div className="text-sm text-cyan-200/70 mb-1">Risk Level {riskLevel} – {riskLabels[riskLevel]}</div>
             <div className="flex items-center gap-2">
               <input type="range" min={1} max={5} value={riskLevel} disabled={controlsLocked}
                 onChange={(e) => { const v = Number(e.target.value); setRiskLevel(v); postControl('risk_level', v); saveToServer({ riskLevel: v }); }}
@@ -357,7 +357,7 @@ export function TradingDeskPanel() {
             </div>
           </div>
 
-          <div className="text-xs text-cyan-200/70 space-y-2">
+          <div className="text-sm text-cyan-200/70 space-y-2">
             <div>
               <div>Sweep {sweepPct}% of excess over {floorXrp} XRP</div>
               <div className="mt-1 text-cyan-300">
@@ -388,7 +388,7 @@ export function TradingDeskPanel() {
             </div>
           </div>
 
-          {lastAction && <div className="text-xs text-cyan-300/70">{lastAction}</div>}
+          {lastAction && <div className="text-sm text-cyan-300/70">{lastAction}</div>}
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={requestSuggestion} className={btnSecondary}>AI suggestion</button>
             <button onClick={() => { setMode('auto'); postControl('mode', 'auto'); }} className={mode==='auto'?btn:btnSecondary} disabled={pausedByRisk}>Auto</button>
@@ -414,14 +414,14 @@ export function TradingDeskPanel() {
           {visibleScans.map((r, i) => <li key={i} className={r.passed ? 'text-cyan-300' : ''}>{r.token}: {r.reason}</li>)}
         </ul>
         {scanReasons.length > 4 && (
-          <button onClick={() => setShowAllScans(!showAllScans)} className="text-xs text-cyan-400 mt-2">
+          <button onClick={() => setShowAllScans(!showAllScans)} className="text-sm text-cyan-400 mt-2">
             {showAllScans ? 'Show less' : `Show ${scanReasons.length - 4} more`}
           </button>
         )}
       </Section>
 
       <Section id="holdings" title="Wallet Holdings">
-        <div className="text-xs text-cyan-200/70 mb-2">Total {totalValue ? totalValue.toFixed(2) : '—'} XRP · P&L {pnl.toFixed(2)}</div>
+        <div className="text-sm text-cyan-200/70 mb-2">Total {totalValue ? totalValue.toFixed(2) : '—'} XRP · P&L {pnl.toFixed(2)}</div>
         <div className="space-y-2">
           {allTokens.map((p) => (
             <div key={p.token} className="rounded-xl border border-cyan-950 px-3 py-2 text-xs">
@@ -447,7 +447,7 @@ export function TradingDeskPanel() {
       </Section>
 
       <Section id="tx" title="Recent Transactions">
-        <table className="w-full text-xs text-cyan-100/80">
+        <table className="w-full text-sm text-cyan-100/80">
           <thead><tr className="border-b border-cyan-900"><th className="text-left py-1.5">Time</th><th className="text-left py-1.5">Type</th><th className="text-left py-1.5">Status</th></tr></thead>
           <tbody>
             {recentTx.map((tx, i) => (
