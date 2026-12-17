@@ -269,24 +269,24 @@ export function TradingDeskPanel() {
   ];
   const totalValue = xrpBal + positions.reduce((s, p) => s + (Number(p.valueXrp) || 0), 0);
 
-  const btn = "rounded-full px-5 py-3 text-base font-medium bg-gradient-to-r from-cyan-500 to-teal-400 text-white shadow-md hover:opacity-90 disabled:opacity-50";
-  const btnSecondary = "rounded-full px-5 py-3 text-base font-medium bg-gradient-to-r from-teal-700 to-cyan-800 text-white shadow-md hover:opacity-90";
+  const btn = "rounded-full px-6 py-4 text-lg font-medium bg-gradient-to-r from-cyan-500 to-teal-400 text-white shadow-md hover:opacity-90 disabled:opacity-50";
+  const btnSecondary = "rounded-full px-6 py-4 text-lg font-medium bg-gradient-to-r from-teal-700 to-cyan-800 text-white shadow-md hover:opacity-90";
 
   const Section = ({ id, title, children }: { id: keyof typeof open; title: string; children: React.ReactNode }) => (
-    <div className="bg-black/30 backdrop-blur rounded-2xl mb-3 border border-cyan-900/40">
-      <button onClick={() => setOpen(o => ({ ...o, [id]: !o[id] }))} className="w-full text-left px-3 sm:px-4 py-2.5 sm:py-3 text-sm font-medium text-cyan-300 flex justify-between">
+    <div className="bg-black/30 backdrop-blur rounded-3xl mb-3 border border-cyan-900/40">
+      <button onClick={() => setOpen(o => ({ ...o, [id]: !o[id] }))} className="w-full text-left px-4 py-4 text-lg font-medium text-cyan-100 flex justify-between">
         {title} <span className="text-cyan-600">{open[id] ? '−' : '+'}</span>
       </button>
-      {open[id] && <div className="px-3 sm:px-4 pb-3 sm:pb-4 pt-1">{children}</div>}
+      {open[id] && <div className="px-4 pb-5 pt-1">{children}</div>}
     </div>
   );
 
   const visibleScans = showAllScans ? scanReasons : scanReasons.slice(0, 4);
 
   return (
-    <div className="rounded-3xl p-3 sm:p-5 mb-4 sm:mb-8 bg-gradient-to-b from-cyan-950 via-teal-950 to-slate-950 border border-cyan-800/30 shadow-xl">
+    <div className="rounded-3xl p-5 mb-4 sm:mb-8 bg-gradient-to-b from-cyan-950 via-teal-950 to-slate-950 border border-cyan-800/30 shadow-xl">
       <div className="flex items-center justify-between mb-3">
-        <h2 className="text-2xl font-semibold text-white">XRP Trading Desk</h2>
+        <h2 className="text-4xl font-semibold text-white">XRP Trading Desk</h2>
         <button onClick={enableNotifs} className="text-sm text-cyan-300 underline">
           {notifEnabled ? 'Notifications on' : 'Enable notifications'}
         </button>
@@ -294,18 +294,18 @@ export function TradingDeskPanel() {
       
       <div className="flex items-center gap-2 mb-4 text-sm">
         <span className="text-cyan-300/70">Trading wallet</span>
-        <code className="text-cyan-200 text-xs">{showWallet ? WALLET : WALLET.slice(0, 8) + '…' + WALLET.slice(-6)}</code>
+        <code className="text-cyan-100 text-base">{showWallet ? WALLET : WALLET.slice(0, 8) + '…' + WALLET.slice(-6)}</code>
         <button onClick={() => setShowWallet(!showWallet)} className="text-sm text-cyan-400">{showWallet ? 'Hide' : 'Reveal'}</button>
         <button onClick={copyWallet} className="text-sm text-cyan-400">{copied ? 'Copied' : 'Copy'}</button>
       </div>
 
-      <div className={`rounded-2xl px-3 sm:px-4 py-3 sm:py-4 mb-3 text-center border ${mode === 'auto' ? 'bg-cyan-500/20 border-cyan-400' : mode === 'exits' ? 'bg-teal-700/30 border-teal-400' : 'bg-slate-700/40 border-slate-500'}`}>
-        <div className="text-sm tracking-widest text-cyan-200/70">TRADING MODE</div>
-        <div className="text-3xl font-semibold mt-1">{mode === 'auto' ? 'AUTO' : mode === 'exits' ? 'EXITS ONLY' : 'PAUSED'}</div>
+      <div className={`rounded-3xl px-3 sm:px-4 py-3 sm:py-4 mb-3 text-center border ${mode === 'auto' ? 'bg-cyan-500/20 border-cyan-400' : mode === 'exits' ? 'bg-teal-700/30 border-teal-400' : 'bg-slate-700/40 border-slate-500'}`}>
+        <div className="text-base tracking-widest text-cyan-100">TRADING MODE</div>
+        <div className="text-4xl font-semibold mt-1">{mode === 'auto' ? 'AUTO' : mode === 'exits' ? 'EXITS ONLY' : 'PAUSED'}</div>
         {pausedByRisk && <div className="text-sm text-red-300 mt-1">Paused by daily loss</div>}
       </div>
       {mode !== 'paused' && (
-        <div className="flex items-center justify-center gap-2 mb-3 text-sm">
+        <div className="flex items-center justify-center gap-3 mb-4 text-sm">
           <span className={`inline-block w-2 h-2 rounded-full ${scanning ? 'bg-cyan-400 animate-pulse' : 'bg-cyan-700'}`} />
           <span className="text-cyan-300/80">
             {scanning ? 'Scanning XRPL…' : (nextScan ? `Live · next scan ${new Date(nextScan).toLocaleTimeString()}` : 'Live · next scan soon')}
@@ -319,21 +319,21 @@ export function TradingDeskPanel() {
           )}
         </div>
       )}
-      <div className="grid grid-cols-2 gap-2 mb-3">
+      <div className="grid grid-cols-2 gap-3 mb-4">
         <div className="rounded-xl bg-black/40 border border-cyan-800/40 p-3">
-          <div className="text-sm text-cyan-300/80">Net P&L</div>
-          <div className={`text-2xl font-semibold ${pnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{pnl >= 0 ? '+' : ''}{pnl.toFixed(2)} XRP</div>
-          <div className="text-sm text-cyan-200/70 mt-1">Goal {goal} · {progress.toFixed(0)}%</div>
+          <div className="text-base text-cyan-100">Net P&L</div>
+          <div className={`text-4xl font-semibold ${pnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{pnl >= 0 ? '+' : ''}{pnl.toFixed(2)} XRP</div>
+          <div className="text-base text-cyan-100 mt-1">Goal {goal} · {progress.toFixed(0)}%</div>
         </div>
         <div className="rounded-xl bg-black/40 border border-cyan-800/40 p-3">
-          <div className="text-sm text-cyan-300/80">Proceeds</div>
-          <div className="text-2xl font-semibold text-cyan-100">{proceedsBalance != null ? proceedsBalance.toFixed(0) : '—'} XRP</div>
-          <div className="text-sm text-cyan-200/70 mt-1">{proceedsLast?.amount != null ? `Last ${proceedsLast.amount}` : 'No sweep yet'}</div>
+          <div className="text-base text-cyan-100">Proceeds</div>
+          <div className="text-4xl font-semibold text-cyan-100">{proceedsBalance != null ? proceedsBalance.toFixed(0) : '—'} XRP</div>
+          <div className="text-base text-cyan-100 mt-1">{proceedsLast?.amount != null ? `Last ${proceedsLast.amount}` : 'No sweep yet'}</div>
         </div>
       </div>
 
       {suggestion && (
-        <div className="rounded-2xl px-4 py-4 mb-3 border border-cyan-400/60 bg-cyan-950/40">
+        <div className="rounded-3xl px-4 py-4 mb-3 border border-cyan-400/60 bg-cyan-950/40">
           <div className="text-sm tracking-widest text-cyan-300">AI SUGGESTION</div>
           <div className="text-lg font-semibold mt-1">{suggestion.mode?.toUpperCase()} · Risk {suggestion.riskLevel} · {suggestion.intervalMin}m</div>
           <p className="text-sm text-cyan-100/80 mt-2">{suggestion.reason}</p>
@@ -349,7 +349,7 @@ export function TradingDeskPanel() {
         </div>
         <div className="space-y-4">
           <div>
-            <div className="text-sm text-cyan-200/70 mb-1">
+            <div className="text-base text-cyan-100 mb-1">
               Goal +{goal} XRP / 30d · P&L {pnl.toFixed(2)} after fees ({progress.toFixed(0)}%)
               {pausedByRisk && <span className="ml-2 text-red-400">Paused by daily loss</span>}
             </div>
@@ -361,7 +361,7 @@ export function TradingDeskPanel() {
           </div>
 
           <div>
-            <div className="text-sm text-cyan-200/70 mb-1">Risk Level {riskLevel} – {riskLabels[riskLevel]}</div>
+            <div className="text-base text-cyan-100 mb-1">Risk Level {riskLevel} – {riskLabels[riskLevel]}</div>
             <div className="flex items-center gap-2">
               <input type="range" min={1} max={5} value={riskLevel} disabled={controlsLocked}
                 onChange={(e) => { const v = Number(e.target.value); setRiskLevel(v); postControl('risk_level', v); saveToServer({ riskLevel: v }); }}
@@ -369,7 +369,7 @@ export function TradingDeskPanel() {
             </div>
           </div>
 
-          <div className="text-sm text-cyan-200/70 space-y-2">
+          <div className="text-base text-cyan-100 space-y-2">
             <div>
               <div>Sweep {sweepPct}% of excess over {floorXrp} XRP</div>
               <div className="mt-1 text-cyan-300">
@@ -433,7 +433,7 @@ export function TradingDeskPanel() {
       </Section>
 
       <Section id="holdings" title="Wallet Holdings">
-        <div className="text-sm text-cyan-200/70 mb-2">Total {totalValue ? totalValue.toFixed(2) : '—'} XRP · P&L {pnl.toFixed(2)}</div>
+        <div className="text-base text-cyan-100 mb-2">Total {totalValue ? totalValue.toFixed(2) : '—'} XRP · P&L {pnl.toFixed(2)}</div>
         <div className="space-y-2">
           {allTokens.map((p) => (
             <div key={p.token} className="rounded-xl border border-cyan-950 px-3 py-2 text-xs">

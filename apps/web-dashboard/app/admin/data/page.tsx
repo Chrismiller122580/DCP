@@ -36,9 +36,9 @@ function toCSV(rows: any[]) {
 
 function PnlChart({ points }: { points: { t: number; v: number }[] }) {
   if (points.length < 2) {
-    return <div className="h-40 flex items-center justify-center text-cyan-200/50 text-sm">Not enough data</div>;
+    return <div className="h-48 flex items-center justify-center text-cyan-200/60 text-base">Not enough data</div>;
   }
-  const w = 320, h = 140, pad = 8;
+  const w = 360, h = 180, pad = 12;
   const min = Math.min(...points.map(p => p.v));
   const max = Math.max(...points.map(p => p.v));
   const range = max - min || 1;
@@ -48,9 +48,9 @@ function PnlChart({ points }: { points: { t: number; v: number }[] }) {
   const last = points[points.length - 1].v;
   const color = last >= 0 ? '#34d399' : '#f87171';
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-40">
-      <path d={d} fill="none" stroke={color} strokeWidth="2" />
-      <circle cx={xs[xs.length - 1]} cy={ys[ys.length - 1]} r="3" fill={color} />
+    <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-48">
+      <path d={d} fill="none" stroke={color} strokeWidth="3" />
+      <circle cx={xs[xs.length - 1]} cy={ys[ys.length - 1]} r="4" fill={color} />
     </svg>
   );
 }
@@ -106,14 +106,13 @@ export default function DataPage() {
 
   const pnl = status?.netPnl ?? status?.net_trading_pnl_xrp ?? 0;
 
-  // Build a simple cumulative P&L series from trades (placeholder slope if no real P&L per trade)
   const chartPoints = useMemo(() => {
     const sorted = [...trades].sort((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime());
     if (!sorted.length) return [];
     let cum = 0;
     return sorted.map((t: any) => {
       const amt = Number(t.amount) || 0;
-      cum += t.type === 'Sell' ? amt * 0.02 : -amt * 0.01; // rough proxy until real P&L per trade exists
+      cum += t.type === 'Sell' ? amt * 0.02 : -amt * 0.01;
       return { t: new Date(t.time).getTime(), v: cum };
     });
   }, [trades]);
@@ -132,96 +131,96 @@ export default function DataPage() {
   return (
     <div className="min-h-screen text-white">
       <AppHeader subtitle="ADMIN PORTAL" active="admin" />
-      <div className="max-w-3xl mx-auto px-3 sm:px-4 py-4 sm:py-6">
-        <div className="flex items-center justify-between mb-3">
-          <h1 className="text-2xl font-semibold">Data</h1>
-          {loading && <span className="text-sm text-cyan-300">Updating…</span>}
+      <div className="max-w-3xl mx-auto px-4 py-6">
+        <div className="flex items-center justify-between mb-4">
+          <h1 className="text-3xl font-semibold">Data</h1>
+          {loading && <span className="text-base text-cyan-300">Updating…</span>}
         </div>
 
-        <div className="flex gap-2 mb-4 overflow-x-auto">
+        <div className="flex gap-2 mb-5 overflow-x-auto pb-1">
           {RANGES.map(r => (
             <button key={r.id} onClick={() => setRange(r.id)}
-              className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap ${range === r.id ? 'bg-cyan-500 text-white' : 'bg-black/40 text-cyan-200 border border-cyan-800'}`}>
+              className={`px-5 py-3 rounded-full text-base font-medium whitespace-nowrap ${range === r.id ? 'bg-cyan-500 text-white' : 'bg-black/40 text-cyan-100 border border-cyan-700'}`}>
               {r.label}
             </button>
           ))}
         </div>
 
-        <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-4 mb-4">
-          <div className="flex items-center justify-between mb-2">
+        <div className="bg-black/30 border border-cyan-800/40 rounded-3xl p-5 mb-5">
+          <div className="flex items-center justify-between mb-3">
             <div>
-              <div className="text-sm text-cyan-300/80">Net P&L</div>
-              <div className={`text-3xl font-semibold ${pnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+              <div className="text-base text-cyan-200">Net P&L</div>
+              <div className={`text-4xl font-semibold ${pnl >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
                 {pnl >= 0 ? '+' : ''}{fmt(pnl)} XRP
               </div>
             </div>
-            <div className="text-right text-sm text-cyan-200/70">
-              <div>{trades.length} trades</div>
+            <div className="text-right text-base text-cyan-100">
+              <div className="font-medium">{trades.length} trades</div>
               <div>{buys} buy · {sells} sell</div>
             </div>
           </div>
           <PnlChart points={chartPoints} />
         </div>
 
-        <div className="grid grid-cols-2 gap-2 mb-4">
-          <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-4">
-            <div className="text-sm text-cyan-300/80">Volume</div>
-            <div className="text-xl font-medium">{fmt(volume)} XRP</div>
+        <div className="grid grid-cols-2 gap-3 mb-5">
+          <div className="bg-black/30 border border-cyan-800/40 rounded-3xl p-5">
+            <div className="text-base text-cyan-200">Volume</div>
+            <div className="text-2xl font-medium mt-1">{fmt(volume)} XRP</div>
           </div>
-          <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-4">
-            <div className="text-sm text-cyan-300/80">Coins</div>
-            <div className="text-xl font-medium">{coins.length}</div>
-            <div className="text-sm text-cyan-200/60 truncate">{coins.join(', ') || '—'}</div>
+          <div className="bg-black/30 border border-cyan-800/40 rounded-3xl p-5">
+            <div className="text-base text-cyan-200">Coins</div>
+            <div className="text-2xl font-medium mt-1">{coins.length}</div>
+            <div className="text-base text-cyan-100 truncate">{coins.join(', ') || '—'}</div>
           </div>
-          <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-4">
-            <div className="text-sm text-cyan-300/80">Balance</div>
-            <div className="text-xl font-medium">{fmt(data?.balance)} XRP</div>
+          <div className="bg-black/30 border border-cyan-800/40 rounded-3xl p-5">
+            <div className="text-base text-cyan-200">Balance</div>
+            <div className="text-2xl font-medium mt-1">{fmt(data?.balance)} XRP</div>
           </div>
-          <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-4">
-            <div className="text-sm text-cyan-300/80">Spendable</div>
-            <div className="text-xl font-medium">{fmt(data?.spendable)} XRP</div>
+          <div className="bg-black/30 border border-cyan-800/40 rounded-3xl p-5">
+            <div className="text-base text-cyan-200">Spendable</div>
+            <div className="text-2xl font-medium mt-1">{fmt(data?.spendable)} XRP</div>
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2 mb-4 items-center">
-          <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} className="bg-black/40 border border-cyan-800 rounded-lg px-3 py-2 text-sm">
+        <div className="flex flex-wrap gap-2 mb-5 items-center">
+          <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} className="bg-black/40 border border-cyan-700 rounded-xl px-4 py-3 text-base">
             <option value="all">All types</option>
             <option value="Buy">Buy</option>
             <option value="Sell">Sell</option>
             <option value="Payment">Payment</option>
             <option value="TrustSet">TrustSet</option>
           </select>
-          <select value={tokenFilter} onChange={e => setTokenFilter(e.target.value)} className="bg-black/40 border border-cyan-800 rounded-lg px-3 py-2 text-sm">
+          <select value={tokenFilter} onChange={e => setTokenFilter(e.target.value)} className="bg-black/40 border border-cyan-700 rounded-xl px-4 py-3 text-base">
             <option value="all">All tokens</option>
             {txTokens.map(t => <option key={t} value={t}>{t}</option>)}
           </select>
-          <button onClick={exportCSV} disabled={!filtered.length} className="bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 text-sm px-4 py-2 rounded-lg">
+          <button onClick={exportCSV} disabled={!filtered.length} className="bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 text-base px-5 py-3 rounded-xl">
             Export
           </button>
-          <span className="text-sm text-cyan-200/60">{filtered.length} shown</span>
+          <span className="text-base text-cyan-200">{filtered.length} shown</span>
         </div>
 
-        <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-4">
-          <button type="button" onClick={() => setHistoryOpen(o => !o)} className="w-full flex justify-between items-center text-cyan-300 text-base mb-2">
+        <div className="bg-black/30 border border-cyan-800/40 rounded-3xl p-5">
+          <button type="button" onClick={() => setHistoryOpen(o => !o)} className="w-full flex justify-between items-center text-cyan-100 text-lg mb-3">
             <span>Trade history</span>
-            <span className="text-sm text-cyan-200/50">{historyOpen ? '−' : '+'}</span>
+            <span className="text-base text-cyan-300">{historyOpen ? '−' : '+'}</span>
           </button>
           {historyOpen && (
-            <div className="space-y-2">
+            <div className="space-y-3">
               {filtered.map((tx: any) => (
                 <a key={tx.hash} href={`https://livenet.xrpl.org/transactions/${tx.hash}`} target="_blank" rel="noreferrer"
-                  className="block border border-cyan-950 rounded-xl p-3 text-sm">
+                  className="block border border-cyan-900 rounded-2xl p-4 text-base">
                   <div className="flex justify-between gap-2">
-                    <span className="text-cyan-200">{tx.time ? new Date(tx.time).toLocaleString() : '—'}</span>
-                    <span className={tx.type === 'Buy' ? 'text-emerald-400' : tx.type === 'Sell' ? 'text-red-400' : 'text-cyan-300'}>{tx.type}</span>
+                    <span className="text-cyan-100">{tx.time ? new Date(tx.time).toLocaleString() : '—'}</span>
+                    <span className={tx.type === 'Buy' ? 'text-emerald-400 font-medium' : tx.type === 'Sell' ? 'text-red-400 font-medium' : 'text-cyan-200'}>{tx.type}</span>
                   </div>
-                  <div className="flex justify-between gap-2 mt-1">
+                  <div className="flex justify-between gap-2 mt-2">
                     <span>{tx.token || '—'}</span>
                     <span>{fmt(tx.amount)}</span>
                   </div>
                 </a>
               ))}
-              {!filtered.length && <div className="py-6 text-center text-cyan-200/40">No activity in this range</div>}
+              {!filtered.length && <div className="py-8 text-center text-cyan-200/50 text-base">No activity in this range</div>}
             </div>
           )}
         </div>
