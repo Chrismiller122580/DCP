@@ -28,6 +28,7 @@ export function TradingDeskPanel() {
   const [floorXrp, setFloorXrp] = useState(1000);
   const [drawdownLift, setDrawdownLift] = useState(1000);
   const [rules, setRules] = useState({ maxDrawdownPct: 12, minVolumePace: 1.0, min24hMove: 3 });
+  const [rules, setRules] = useState({ maxDrawdownPct: 12, minVolumePace: 1.0, min24hMove: 3 });
   const [sweepLocked, setSweepLocked] = useState(false);
   const [floorLocked, setFloorLocked] = useState(false);
   const [dailyLossLimit, setDailyLossLimit] = useState(8);
@@ -71,6 +72,9 @@ export function TradingDeskPanel() {
       if (p.riskLevel != null) setRiskLevel(p.riskLevel);
       if (p.intervalMin != null) setIntervalMin(p.intervalMin);
       if (p.dailyLossLimitXrp != null) setDailyLossLimit(p.dailyLossLimitXrp);
+      if (p.maxDrawdownPct != null) setRules(r => ({ ...r, maxDrawdownPct: p.maxDrawdownPct }));
+      if (p.minVolumePace != null) setRules(r => ({ ...r, minVolumePace: p.minVolumePace }));
+      if (p.min24hMove != null) setRules(r => ({ ...r, min24hMove: p.min24hMove }));
       if (p.maxDrawdownPct != null) setRules(r => ({ ...r, maxDrawdownPct: p.maxDrawdownPct }));
       if (p.minVolumePace != null) setRules(r => ({ ...r, minVolumePace: p.minVolumePace }));
       if (p.min24hMove != null) setRules(r => ({ ...r, min24hMove: p.min24hMove }));
@@ -372,6 +376,13 @@ export function TradingDeskPanel() {
       <div className="flex gap-2 mb-3">
         <button type="button" onClick={requestSuggestion} className={btnSecondary}>AI</button>
         <button onClick={() => postControl('cleanup_trustlines', true)} className={btnSecondary}>Cleanup</button>
+      </div>
+      <div className="text-sm mb-2">
+        {scanReasons.some(r => r.passed) ? (
+          <span className="text-emerald-400">Ready · {scanReasons.filter(r => r.passed).length} tokens pass</span>
+        ) : (
+          <span className="text-cyan-200/60">Blocked · rules: drawdown ≤{rules.maxDrawdownPct}% · vol ≥{rules.minVolumePace}x · 24h ≥{rules.min24hMove}%</span>
+        )}
       </div>
       <div className="text-sm mb-2">
         {scanReasons.some(r => r.passed) ? (
