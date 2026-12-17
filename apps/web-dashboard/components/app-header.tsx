@@ -53,6 +53,7 @@ export function AppHeader({ subtitle = 'MERCHANT DASHBOARD', active = 'dashboard
       ];
 
   return (
+    <>
     <header className="dcp-header sticky top-0 z-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-[4.5rem] flex items-center justify-between">
         <Link href={isAdmin ? '/admin' : '/dashboard'} className="flex items-center gap-3">
@@ -90,40 +91,43 @@ export function AppHeader({ subtitle = 'MERCHANT DASHBOARD', active = 'dashboard
         </button>
       </div>
 
-      {mobileOpen && (
-        <>
-          <div className="fixed inset-0 bg-black/60 z-40 md:hidden" onClick={() => setMobileOpen(false)} />
-          <nav className="fixed top-0 right-0 h-full w-64 bg-slate-900 border-l border-cyan-900/50 z-50 md:hidden flex flex-col">
-            <div className="flex justify-end p-4">
-              <button onClick={() => setMobileOpen(false)} className="text-cyan-300 text-2xl">&times;</button>
-            </div>
-            <div className="flex-1 px-4">
-              {nav.map(item => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setMobileOpen(false)}
-                  className="block py-4 border-b border-cyan-900/30 text-cyan-100 text-lg"
-                >
-                  {item.label}
-                </Link>
-              ))}
-              {merchantsToggle && (
-                <button
-                  type="button"
-                  onClick={() => { merchantsToggle.onToggle(); setMobileOpen(false); }}
-                  className="block w-full text-left py-4 border-b border-cyan-900/30 text-cyan-100 text-lg"
-                >
-                  {merchantsToggle.show ? 'Hide' : 'Show'} Merchant & API
-                </button>
-              )}
-            </div>
-            <button type="button" onClick={signOut} className="p-4 text-left text-zinc-400 text-base border-t border-cyan-900/30">
-              Sign out ({displayName})
-            </button>
-          </nav>
-        </>
-      )}
     </header>
+
+    {mobileOpen && (
+      <>
+        <div className="fixed inset-0 bg-black/70 z-[60] md:hidden" onClick={() => setMobileOpen(false)} />
+        <nav className="fixed top-0 right-0 h-full w-72 bg-slate-900 z-[70] md:hidden flex flex-col shadow-2xl">
+          <div className="flex justify-between items-center p-4 border-b border-cyan-900/50">
+            <span className="text-cyan-100 font-medium">Menu</span>
+            <button onClick={() => setMobileOpen(false)} className="text-cyan-300 text-3xl leading-none">&times;</button>
+          </div>
+          <div className="flex-1 px-4 py-2 overflow-y-auto">
+            {nav.map(item => (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setMobileOpen(false)}
+                className="block py-4 border-b border-cyan-900/30 text-cyan-100 text-lg"
+              >
+                {item.label}
+              </Link>
+            ))}
+            {merchantsToggle && (
+              <button
+                type="button"
+                onClick={() => { merchantsToggle.onToggle(); setMobileOpen(false); }}
+                className="block w-full text-left py-4 border-b border-cyan-900/30 text-cyan-100 text-lg"
+              >
+                {merchantsToggle.show ? 'Hide' : 'Show'} Merchant & API
+              </button>
+            )}
+          </div>
+          <button type="button" onClick={signOut} className="p-4 text-left text-zinc-400 text-base border-t border-cyan-900/30">
+            Sign out ({displayName})
+          </button>
+        </nav>
+      </>
+    )}
+    </>
   );
 }
