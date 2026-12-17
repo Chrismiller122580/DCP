@@ -54,7 +54,7 @@ export function TradingDeskPanel() {
   const lastSignUrl = useRef<string | null>(null);
 
   const [open, setOpen] = useState({
-    controls: true,
+    controls: false,
     scan: false,
     holdings: true,
     tx: false,
@@ -332,6 +332,19 @@ export function TradingDeskPanel() {
         </div>
       </div>
 
+      <div className="flex flex-wrap gap-2 mb-3">
+        <button onClick={() => { setMode('auto'); postControl('mode', 'auto'); }} className={mode==='auto'?btn:btnSecondary} disabled={pausedByRisk}>Auto</button>
+        <button onClick={() => { setMode('exits'); postControl('mode', 'exits'); }} className={mode==='exits'?btn:btnSecondary}>Exits</button>
+        <button onClick={() => { setMode('paused'); postControl('mode', 'paused'); }} className={mode==='paused'?btn:btnSecondary}>Pause</button>
+        <button onClick={() => { setPreparing(true); postControl('prepare', 'buy').finally(()=>setPreparing(false)); }} disabled={preparing || pausedByRisk} className={btn}>Buy</button>
+        <button onClick={() => { setPreparing(true); postControl('prepare', 'sell').finally(()=>setPreparing(false)); }} disabled={preparing} className={btn}>Sell</button>
+      </div>
+      <div className="flex gap-2 mb-3">
+        <button type="button" onClick={requestSuggestion} className={btnSecondary}>AI</button>
+        <button onClick={() => postControl('cleanup_trustlines', true)} className={btnSecondary}>Cleanup</button>
+      </div>
+      {lastAction && <div className="text-sm text-cyan-300/70 mb-2">{lastAction}</div>}
+
       {suggestion && (
         <div className="rounded-3xl px-4 py-4 mb-3 border border-cyan-400/60 bg-cyan-950/40">
           <div className="text-sm tracking-widest text-cyan-300">AI SUGGESTION</div>
@@ -343,7 +356,7 @@ export function TradingDeskPanel() {
           </div>
         </div>
       )}
-      <Section id="controls" title="Controls">
+      <Section id="controls" title="Settings">
         <div className="flex justify-end mb-2">
           <button onClick={toggleControls} className="text-sm text-cyan-300">{controlsLocked ? '🔒 Controls locked' : '🔓 Lock controls'}</button>
         </div>
@@ -405,18 +418,7 @@ export function TradingDeskPanel() {
             </label>
           </div>
 
-          {lastAction && <div className="text-sm text-cyan-300/70">{lastAction}</div>}
-          <div className="flex flex-wrap gap-2">
-            <button onClick={() => { setMode('auto'); postControl('mode', 'auto'); }} className={mode==='auto'?btn:btnSecondary} disabled={pausedByRisk}>Auto</button>
-            <button onClick={() => { setMode('exits'); postControl('mode', 'exits'); }} className={mode==='exits'?btn:btnSecondary}>Exits</button>
-            <button onClick={() => { setMode('paused'); postControl('mode', 'paused'); }} className={mode==='paused'?btn:btnSecondary}>Pause</button>
-            <button onClick={() => { setPreparing(true); postControl('prepare', 'buy').finally(()=>setPreparing(false)); }} disabled={preparing || pausedByRisk} className={btn}>Buy</button>
-            <button onClick={() => { setPreparing(true); postControl('prepare', 'sell').finally(()=>setPreparing(false)); }} disabled={preparing} className={btn}>Sell</button>
-          </div>
-          <div className="flex gap-2 mt-2">
-            <button type="button" onClick={requestSuggestion} className={btnSecondary + ' text-sm py-2'}>AI</button>
-            <button onClick={() => postControl('cleanup_trustlines', true)} className={btnSecondary + ' text-sm py-2'}>Cleanup</button>
-          </div>
+
 
           {signLink?.url && (
             <div className="p-3 bg-black/30 rounded-xl text-xs border border-cyan-800/40">
