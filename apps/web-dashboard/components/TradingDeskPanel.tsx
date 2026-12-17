@@ -137,6 +137,7 @@ export function TradingDeskPanel() {
   const [showAllScans, setShowAllScans] = useState(false);
   const [events, setEvents] = useState<string[]>(['Panel loaded']);
   const [lastAction, setLastAction] = useState<string>('');
+  const [buyNote, setBuyNote] = useState('');
   const [expirySec, setExpirySec] = useState<number | null>(null);
   const [notifEnabled, setNotifEnabled] = useState(false);
   const [goalLocked, setGoalLocked] = useState(false);
@@ -399,6 +400,32 @@ export function TradingDeskPanel() {
     const label = `${new Date().toLocaleTimeString()} ${action}${ok ? ' sent' : ' failed'}`;
     setLastAction(label);
     setEvents(e => [label, ...e].slice(0, 15));
+    return res;
+  };
+
+  const queueBuy = async (symbol?: string) => {
+    setPreparing(true);
+    setBuyNote(symbol ? `Sending buy for ${symbol}…` : 'Sending buy…');
+    const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
+    try {
+      const res = await fetch('/api/v1/trading/prepare', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
+        body: JSON.stringify({ action: 'prepare', value: 'buy', token: symbol, type: 'command', side: 'buy' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setBuyNote(data.error || `Buy failed (${res.status})`);
+        return;
+      }
+      setBuyNote(symbol ? `Buy ${symbol} is queued. Waiting for the Xaman prompt.` : 'Buy is queued. Waiting for the Xaman prompt.');
+      setLastAction(`${new Date().toLocaleTimeString()} buy ${symbol || ''} queued`);
+      notify('Buy queued', symbol || 'Market buy');
+    } catch {
+      setBuyNote('Buy did not reach the server.');
+    } finally {
+      setPreparing(false);
+    }
   };
 
   const lockSig = status?.locks?.risk ? `${status.locks.risk.locked}:${status.locks.risk.value?.risk_level}` : '';
@@ -552,7 +579,7 @@ export function TradingDeskPanel() {
         <button onClick={() => { setMode('auto'); postControl('mode', 'auto'); sendPlayback({ mode: 'auto' }); notify('Mode changed', 'Auto trading enabled'); }} className={mode==='auto'?btn:btnSecondary} disabled={pausedByRisk}>Auto</button>
         <button onClick={() => { setMode('exits'); postControl('mode', 'exits'); sendPlayback({ mode: 'exits' }); notify('Mode changed', 'Exits only'); }} className={mode==='exits'?btn:btnSecondary}>Exits</button>
         <button onClick={() => { setMode('paused'); postControl('mode', 'paused'); sendPlayback({ mode: 'paused' }); notify('Mode changed', 'Trading paused'); }} className={mode==='paused'?btn:btnSecondary}>Pause</button>
-        <button onClick={() => { setPreparing(true); postControl('prepare', 'buy').finally(()=>setPreparing(false)); notify('Buy prepared', 'Sign in Xaman'); }} disabled={preparing || pausedByRisk} className={btn}>Buy</button>
+        <button onClick={() => queueBuy()} disabled={preparing || pausedByRisk} className={btn}>Buy</button>
         <button onClick={() => { setPreparing(true); postControl('prepare', 'sell').finally(()=>setPreparing(false)); notify('Sell prepared', 'Sign in Xaman'); }} disabled={preparing} className={btn}>Sell</button>
       </div>
       <div className="flex gap-2 mb-3">
@@ -573,6 +600,8 @@ export function TradingDeskPanel() {
         return (
           <div className="rounded-xl border border-cyan-900/40 bg-black/30 px-3 py-3 mb-3">
             <div className="text-xs tracking-widest text-cyan-300">DESK SCORE</div>
+            {buyNote && <div className="mt-3 rounded-lg border border-cyan-300 bg-cyan-900/60 px-3 py-3 text-base text-white">{buyNote}</div>}
+            {signLink?.url && <a href={signLink.url} target="_blank" rel="noopener" className={btn + ' mt-3 inline-block'}>Open in Xaman</a>}
             {!best && <div className="text-cyan-200/60 mt-1">Waiting for a scan</div>}
             {best && walletBlocked && <div className="text-amber-300 mt-1">Wallet {xrpBal.toFixed(0)} XRP is under the {drawdownLift} lift. {best.token}{best.pass ? ' is ready' : `: ${best.fails[0]}`} once the wallet clears it.</div>}
             {best && !walletBlocked && best.pass && <div className="text-emerald-400 text-lg font-semibold mt-1">{best.token} ready</div>}
@@ -587,9 +616,7 @@ export function TradingDeskPanel() {
                 {!best.pass && fix && (
                   <button type="button" onClick={() => setRule(fix.key, fix.value)} className={btn}>{fix.label}</button>
                 )}
-                {best.pass && (
-                  <button type="button" disabled={preparing} onClick={() => { setPreparing(true); postControl('prepare', 'buy', { token: best.token }).finally(() => setPreparing(false)); notify('Buy prepared', best.token); }} className={btn}>Buy {best.token}</button>
-                )}
+                <button type="button" disabled={preparing} onClick={() => queueBuy(best.token)} className={btn}>Buy {best.token}</button>
               </div>
             )}
             {(() => {
@@ -610,7 +637,8 @@ export function TradingDeskPanel() {
                   headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
                   body: JSON.stringify({ mode, riskLevel, intervalMin, reason: idea.reason, decision: 'accepted', market: { ...idea, vote: 'up' } }),
                 }).catch(() => {});
-                notify('Rules updated', `${idea.min24hMove}% · ${idea.minVolumePace}x · ${idea.maxSpreadPct}%`);
+                setBuyNote(`Rules saved (${idea.min24hMove}% · ${idea.minVolumePace}x · ${idea.maxSpreadPct}%). This did not buy. Tap Buy ${idea.token}.`);
+                notify('Rules saved', 'Tap Buy to place the order');
               };
               const reject = () => {
                 setVote('down');
