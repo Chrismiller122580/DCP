@@ -402,13 +402,15 @@ export function TradingDeskPanel() {
 
           {lastAction && <div className="text-sm text-cyan-300/70">{lastAction}</div>}
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={requestSuggestion} className={btnSecondary}>AI suggestion</button>
             <button onClick={() => { setMode('auto'); postControl('mode', 'auto'); }} className={mode==='auto'?btn:btnSecondary} disabled={pausedByRisk}>Auto</button>
-            <button onClick={() => { setMode('exits'); postControl('mode', 'exits'); }} className={mode==='exits'?btn:btnSecondary}>Exits only</button>
-            <button onClick={() => { setMode('paused'); postControl('mode', 'paused'); }} className={mode==='paused'?btn:btnSecondary}>Paused</button>
+            <button onClick={() => { setMode('exits'); postControl('mode', 'exits'); }} className={mode==='exits'?btn:btnSecondary}>Exits</button>
+            <button onClick={() => { setMode('paused'); postControl('mode', 'paused'); }} className={mode==='paused'?btn:btnSecondary}>Pause</button>
             <button onClick={() => { setPreparing(true); postControl('prepare', 'buy').finally(()=>setPreparing(false)); }} disabled={preparing || pausedByRisk} className={btn}>Buy</button>
             <button onClick={() => { setPreparing(true); postControl('prepare', 'sell').finally(()=>setPreparing(false)); }} disabled={preparing} className={btn}>Sell</button>
-            <button onClick={() => postControl('cleanup_trustlines', true)} className={btnSecondary}>Cleanup trust lines</button>
+          </div>
+          <div className="flex gap-2 mt-2">
+            <button type="button" onClick={requestSuggestion} className={btnSecondary + ' text-sm py-2'}>AI</button>
+            <button onClick={() => postControl('cleanup_trustlines', true)} className={btnSecondary + ' text-sm py-2'}>Cleanup</button>
           </div>
 
           {signLink?.url && (
