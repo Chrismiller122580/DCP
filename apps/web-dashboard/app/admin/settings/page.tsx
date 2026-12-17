@@ -14,7 +14,8 @@ export default function AdminSettingsPage() {
   const [connections, setConnections] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [names, setNames] = useState<string[]>([]);
-  const [nameDraft, setNameDraft] = useState('');
+  const [catalog, setCatalog] = useState<{ token: string; tradable: boolean; enabled: boolean; reason: string }[]>([]);
+  const [searching, setSearching] = useState(false);
 
   const token = () => (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token');
 
@@ -37,19 +38,47 @@ export default function AdminSettingsPage() {
   }, []);
 
 
+  function applyCatalog(d: any) {
+    const rows = Array.isArray(d?.catalog) ? d.catalog : [];
+    setCatalog(rows);
+    setNames(Array.isArray(d?.tokens) ? d.tokens : rows.filter((r: any) => r.enabled).map((r: any) => r.token));
+    const blocked = Array.isArray(d?.blocked) ? d.blocked : [];
+    if (blocked.length) setMsg(blocked.map((b: any) => b.token + ': ' + b.reason).join(' '));
+  }
+
+  async function searchNames() {
+    setSearching(true);
+    setMsg('');
+    try {
+      const res = await fetch('/api/v1/trading/universe', { headers: { authorization: 'Bearer ' + token() } });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Search failed');
+      applyCatalog(data);
+      const ready = (data.catalog || []).filter((r: any) => r.tradable).length;
+      const blocked = (data.catalog || []).filter((r: any) => !r.tradable).length;
+      setMsg(ready + ' can be traded. ' + blocked + ' cannot, and the reason is on the row.');
+    } catch (e: any) {
+      setMsg(e.message || 'Search failed');
+    } finally {
+      setSearching(false);
+    }
+  }
+
   async function saveNames(next: string[]) {
-    const unique = [...new Set(next.map(n => n.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12)).filter(Boolean))].slice(0, 40);
-    setNames(unique);
     setSaving(true);
     try {
       const res = await fetch('/api/v1/trading/universe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token() },
-        body: JSON.stringify({ tokens: unique }),
+        body: JSON.stringify({ tokens: next }),
       });
-      if (!res.ok) throw new Error('Name list was not saved');
-      setMsg('Names sent to the bot');
-      setTimeout(() => setMsg(''), 2000);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Name list was not saved');
+      applyCatalog(data);
+      if (!data.blocked?.length) {
+        setMsg('On names sent to the bot');
+        setTimeout(() => setMsg(''), 2000);
+      }
     } catch (e: any) {
       setMsg(e.message || 'Name list failed');
     } finally {
@@ -57,22 +86,7 @@ export default function AdminSettingsPage() {
     }
   }
 
-  useEffect(() => {
-    fetch('/api/v1/trading/universe', { headers: { authorization: 'Bearer ' + token() } })
-      .then(r => r.ok ? r.json() : null)
-      .then(d => {
-        if (!d || !Array.isArray(d.tokens)) return;
-        setNames(d.tokens);
-        if (!d.saved) {
-          fetch('/api/v1/trading/universe', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token() },
-            body: JSON.stringify({ tokens: d.tokens }),
-          }).catch(() => {});
-        }
-      })
-      .catch(() => {});
-  }, []);
+  useEffect(() => { searchNames(); }, []);
 
   async function save(partial: any) {
     setSaving(true);
@@ -185,17 +199,29 @@ export default function AdminSettingsPage() {
             
 
             <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-5 space-y-3">
-              <div className="text-lg text-cyan-100 font-medium">Names</div>
-              <div className="flex flex-wrap gap-2">
-                {names.map(n => (
-                  <button key={n} type="button" onClick={() => saveNames(names.filter(x => x !== n))} className="rounded-lg border border-cyan-900 bg-slate-900 px-2 py-1 text-sm text-cyan-100">{n} ×</button>
+              <div className="flex items-center justify-between">
+                <div className="text-lg text-cyan-100 font-medium">Names</div>
+                <button type="button" onClick={searchNames} disabled={searching} className="rounded-lg px-4 py-2 text-sm bg-cyan-500 text-white disabled:opacity-50">{searching ? 'Searching…' : 'Search'}</button>
+              </div>
+              {catalog.length === 0 && <div className="text-sm text-cyan-200/60">Search checks the wallet and the last scan.</div>}
+              <div>
+                {catalog.map(row => (
+                  <div key={row.token} className="flex items-center justify-between gap-3 py-3 border-b border-cyan-900/40">
+                    <div>
+                      <div className="text-base text-white">{row.token}</div>
+                      <div className={row.tradable ? 'text-sm text-emerald-400' : 'text-sm text-amber-300'}>{row.reason}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!row.tradable) { setMsg(row.token + ': ' + row.reason); return; }
+                        saveNames(row.enabled ? names.filter(n => n !== row.token) : [...names, row.token]);
+                      }}
+                      className={row.enabled ? 'rounded-lg px-4 py-2 text-sm bg-cyan-500 text-white' : 'rounded-lg px-4 py-2 text-sm bg-slate-700 text-cyan-100'}
+                    >{row.tradable ? (row.enabled ? 'On' : 'Off') : 'Why not'}</button>
+                  </div>
                 ))}
               </div>
-              <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); const n = nameDraft.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); if (!n || names.includes(n)) return; saveNames([...names, n]); setNameDraft(''); }}>
-                <input value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} placeholder="Add a name" className="flex-1 bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base" />
-                <button type="submit" className="rounded-lg px-4 py-2 text-sm bg-slate-700 text-cyan-100">Add</button>
-              </form>
-              <div className="text-sm text-cyan-200/60">These are the names the bot scans. A buy still needs a trust line.</div>
             </div>
 
             <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-5 space-y-3">
