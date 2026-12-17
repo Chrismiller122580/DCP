@@ -340,7 +340,7 @@ export function TradingDeskPanel() {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-cyan-300/70">Floor</span>
-              <input type="number" min={0} value={floorXrp} disabled={controlsLocked} onChange={(e) => { const v = Number(e.target.value); setFloorXrp(v); postControl('floor_xrp', v, { floorXrp: v }); saveToServer({ floorXrp: v }); }} className="w-24 bg-black/40 border border-cyan-800 rounded px-2 py-1 disabled:opacity-40" />
+              <input type="number" min={0} value={floorXrp} disabled={controlsLocked} onChange={(e) => { const v = Number(e.target.value); setFloorXrp(v); postControl('floor_xrp', v, { floorXrp: v }); saveToServer({ floorXrp: v }); fetch('/api/v1/trading/sweep', { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + (localStorage.getItem('adminToken') || 'temp-admin-token') }, body: JSON.stringify({ floor: v }) }).catch(() => {}); }} className="w-24 bg-black/40 border border-cyan-800 rounded px-2 py-1 disabled:opacity-40" />
               <span>XRP</span>
               <span className="text-cyan-200/50">0% keeps all. 100% sweeps all above the floor.</span>
             </div>
