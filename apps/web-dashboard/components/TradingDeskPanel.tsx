@@ -653,7 +653,7 @@ export function TradingDeskPanel() {
         {([
           ['Total holding', Number(status?.total_wallet_value_xrp ?? status?.balance ?? xrpBal)],
           ['Reserve', Number(status?.reserve_xrp ?? (status?.balance != null && status?.spendable != null ? Number(status.balance) - Number(status.spendable) : NaN))],
-          ['Next payout', proceedsBalance],
+          ['Next payout', Math.max(0, xrpBal - Number(floorXrp || 0)) * (Number(sweepPct) || 0) / 100],
         ] as [string, number][]).map(([label, amount]) => {
           const n = Number(amount);
           const text = !Number.isFinite(n) ? '—' : showUsd ? (xrpUsd ? `$${(n * xrpUsd).toLocaleString(undefined, { maximumFractionDigits: 2 })}` : '…') : `${n.toLocaleString(undefined, { maximumFractionDigits: 2 })} XRP`;
