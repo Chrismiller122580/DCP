@@ -49,6 +49,7 @@ export function TradingDeskPanel() {
   const [riskLocked, setRiskLocked] = useState(false);
   const [controlsLocked, setControlsLocked] = useState(false);
   const [suggestion, setSuggestion] = useState<any>(null);
+  const [suggesting, setSuggesting] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [nextScan, setNextScan] = useState<string | null>(null);
   const [proceedsBalance, setProceedsBalance] = useState<number | null>(null);
@@ -388,7 +389,7 @@ export function TradingDeskPanel() {
         <button onClick={() => { setPreparing(true); postControl('prepare', 'sell').finally(()=>setPreparing(false)); notify('Sell prepared', 'Sign in Xaman'); }} disabled={preparing} className={btn}>Sell</button>
       </div>
       <div className="flex gap-2 mb-3">
-        <button type="button" onClick={requestSuggestion} className={btnSecondary}>AI</button>
+        <button type="button" onClick={requestSuggestion} disabled={suggesting} className={btnSecondary}>{suggesting ? 'AI…' : 'AI'}</button>
         <button onClick={() => postControl('cleanup_trustlines', true)} className={btnSecondary}>Cleanup</button>
       </div>
       <div className="text-sm mb-2">
