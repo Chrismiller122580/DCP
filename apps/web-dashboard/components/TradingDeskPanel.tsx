@@ -233,11 +233,12 @@ export function TradingDeskPanel() {
   const progress = Math.min(100, Math.max(0, (pnl / goal) * 100));
   const pausedByRisk = pnl < -dailyLossLimit;
 
+  const xrpBal = Number(status?.balance ?? status?.spendable ?? 0);
   const allTokens = [
-    { token: 'XRP', amount: status?.balance?.toFixed?.(2) ?? '—', valueXrp: status?.spendable != null ? `spendable ${Number(status.spendable).toFixed(2)}` : '', pnl: '' },
+    { token: 'XRP', amount: xrpBal ? xrpBal.toFixed(2) : '—', valueXrp: status?.spendable != null ? `spendable ${Number(status.spendable).toFixed(2)}` : '', pnl: '' },
     ...positions.map(p => ({ token: p.token, amount: p.amount, valueXrp: p.valueXrp ? `${p.valueXrp} XRP` : '', pnl: p.pnl ?? '' })),
   ];
-  const totalValue = (Number(status?.balance) || 0) + positions.reduce((s, p) => s + (Number(p.valueXrp) || 0), 0);
+  const totalValue = xrpBal + positions.reduce((s, p) => s + (Number(p.valueXrp) || 0), 0);
 
   const btn = "rounded-full px-4 py-2.5 text-sm font-medium bg-gradient-to-r from-cyan-500 to-teal-400 text-white shadow-md hover:opacity-90 disabled:opacity-50";
   const btnSecondary = "rounded-full px-4 py-2.5 text-sm font-medium bg-gradient-to-r from-teal-700 to-cyan-800 text-white shadow-md hover:opacity-90";
