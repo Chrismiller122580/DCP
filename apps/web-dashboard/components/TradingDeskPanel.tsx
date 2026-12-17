@@ -209,6 +209,7 @@ export function TradingDeskPanel() {
       const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
       const sweep = await fetch('/api/v1/trading/sweep', { headers: { authorization: 'Bearer ' + token } }).then(r => r.ok ? r.json() : null).catch(() => null);
       if (sweep) {
+        if (sweep.lastAmount && sweep.lastAmount !== proceedsLast?.amount) notify('Sweep completed', sweep.lastAmount + ' XRP swept');
         setProceedsBalance(sweep.proceedsBalance ?? null);
         setProceedsLast(sweep.lastAmount != null ? { amount: sweep.lastAmount, day: sweep.lastDay } : null);
       }
@@ -334,11 +335,11 @@ export function TradingDeskPanel() {
       </div>
 
       <div className="flex flex-wrap gap-2 mb-3">
-        <button onClick={() => { setMode('auto'); postControl('mode', 'auto'); }} className={mode==='auto'?btn:btnSecondary} disabled={pausedByRisk}>Auto</button>
-        <button onClick={() => { setMode('exits'); postControl('mode', 'exits'); }} className={mode==='exits'?btn:btnSecondary}>Exits</button>
-        <button onClick={() => { setMode('paused'); postControl('mode', 'paused'); }} className={mode==='paused'?btn:btnSecondary}>Pause</button>
-        <button onClick={() => { setPreparing(true); postControl('prepare', 'buy').finally(()=>setPreparing(false)); }} disabled={preparing || pausedByRisk} className={btn}>Buy</button>
-        <button onClick={() => { setPreparing(true); postControl('prepare', 'sell').finally(()=>setPreparing(false)); }} disabled={preparing} className={btn}>Sell</button>
+        <button onClick={() => { setMode('auto'); postControl('mode', 'auto'); notify('Mode changed', 'Auto trading enabled'); }} className={mode==='auto'?btn:btnSecondary} disabled={pausedByRisk}>Auto</button>
+        <button onClick={() => { setMode('exits'); postControl('mode', 'exits'); notify('Mode changed', 'Exits only'); }} className={mode==='exits'?btn:btnSecondary}>Exits</button>
+        <button onClick={() => { setMode('paused'); postControl('mode', 'paused'); notify('Mode changed', 'Trading paused'); }} className={mode==='paused'?btn:btnSecondary}>Pause</button>
+        <button onClick={() => { setPreparing(true); postControl('prepare', 'buy').finally(()=>setPreparing(false)); notify('Buy prepared', 'Sign in Xaman'); }} disabled={preparing || pausedByRisk} className={btn}>Buy</button>
+        <button onClick={() => { setPreparing(true); postControl('prepare', 'sell').finally(()=>setPreparing(false)); notify('Sell prepared', 'Sign in Xaman'); }} disabled={preparing} className={btn}>Sell</button>
       </div>
       <div className="flex gap-2 mb-3">
         <button type="button" onClick={requestSuggestion} className={btnSecondary}>AI</button>
