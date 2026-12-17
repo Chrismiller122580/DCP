@@ -47,6 +47,8 @@ export function TradingDeskPanel() {
   const [controlsLocked, setControlsLocked] = useState(false);
   const [suggestion, setSuggestion] = useState<any>(null);
   const [scanning, setScanning] = useState(false);
+  const [proceedsBalance, setProceedsBalance] = useState<number | null>(null);
+  const [proceedsLast, setProceedsLast] = useState<{amount?: number; day?: string} | null>(null);
   const lastSignUrl = useRef<string | null>(null);
 
   const [open, setOpen] = useState({
@@ -179,6 +181,11 @@ export function TradingDeskPanel() {
 
       const reasons = await fetch('/api/v1/trading/scan-reasons').then(r => r.json()).catch(() => []);
       setScanReasons(Array.isArray(reasons) ? reasons : []);
+      const sweep = await fetch('/api/v1/trading/sweep', { headers: { authorization: 'Bearer ' + (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || '' : '') } }).then(r => r.ok ? r.json() : null).catch(() => null);
+      if (sweep) {
+        setProceedsBalance(sweep.proceedsBalance ?? null);
+        setProceedsLast(sweep.lastAmount != null ? { amount: sweep.lastAmount, day: sweep.lastDay } : null);
+      }
       setScanning(false);
     };
     load();
@@ -319,7 +326,13 @@ export function TradingDeskPanel() {
           </div>
 
           <div className="text-xs text-cyan-200/70 space-y-2">
-            <div>Sweep {sweepPct}% of excess over {floorXrp} XRP</div>
+            <div className="flex items-center justify-between">
+              <span>Sweep {sweepPct}% of excess over {floorXrp} XRP</span>
+              <span className="text-cyan-300">
+                Proceeds fund: {proceedsBalance != null ? proceedsBalance.toFixed(2) + ' XRP' : '—'}
+                {proceedsLast?.amount != null && <span className="text-cyan-200/50"> · last {proceedsLast.amount} on {proceedsLast.day}</span>}
+              </span>
+            </div>
             <div className="flex items-center gap-2">
               <input type="range" min={0} max={100} value={sweepPct} disabled={controlsLocked} onChange={(e) => { const v = Number(e.target.value); setSweepPct(v); postControl('sweep_pct', v, { sweepPct: v }); saveToServer({ sweepPct: v }); }} className="flex-1 disabled:opacity-40" />
               <span className="w-10">{sweepPct}%</span>

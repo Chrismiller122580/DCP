@@ -19,10 +19,24 @@ function nyDay() {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 }
 
+async function proceedsBalance(): Promise<number | null> {
+  const client = new Client('wss://xrplcluster.com');
+  try {
+    await client.connect();
+    const info = await client.request({ command: 'account_info', account: PROCEEDS, ledger_index: 'validated' });
+    return Number(info.result.account_data.Balance) / 1e6;
+  } catch {
+    return null;
+  } finally {
+    try { await client.disconnect(); } catch {}
+  }
+}
+
 export async function GET(request: Request) {
   if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const cfg = await getTrading('sweep', { pct: 50, floor: FLOOR_DEFAULT, time: '14:00', lastDay: null });
-  return NextResponse.json({ ...cfg, proceeds: PROCEEDS });
+  const balance = await proceedsBalance();
+  return NextResponse.json({ ...cfg, proceeds: PROCEEDS, proceedsBalance: balance });
 }
 
 export async function POST(request: Request) {
