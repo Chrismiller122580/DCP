@@ -243,17 +243,17 @@ export function TradingDeskPanel() {
 
   const Section = ({ id, title, children }: { id: keyof typeof open; title: string; children: React.ReactNode }) => (
     <div className="bg-black/30 backdrop-blur rounded-2xl mb-3 border border-cyan-900/40">
-      <button onClick={() => setOpen(o => ({ ...o, [id]: !o[id] }))} className="w-full text-left px-4 py-3 text-sm font-medium text-cyan-300 flex justify-between">
+      <button onClick={() => setOpen(o => ({ ...o, [id]: !o[id] }))} className="w-full text-left px-3 sm:px-4 py-2.5 sm:py-3 text-sm font-medium text-cyan-300 flex justify-between">
         {title} <span className="text-cyan-600">{open[id] ? '−' : '+'}</span>
       </button>
-      {open[id] && <div className="px-4 pb-4 pt-1">{children}</div>}
+      {open[id] && <div className="px-3 sm:px-4 pb-3 sm:pb-4 pt-1">{children}</div>}
     </div>
   );
 
   const visibleScans = showAllScans ? scanReasons : scanReasons.slice(0, 4);
 
   return (
-    <div className="rounded-3xl p-5 mb-8 bg-gradient-to-b from-cyan-950 via-teal-950 to-slate-950 border border-cyan-800/30 shadow-xl">
+    <div className="rounded-3xl p-3 sm:p-5 mb-4 sm:mb-8 bg-gradient-to-b from-cyan-950 via-teal-950 to-slate-950 border border-cyan-800/30 shadow-xl">
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-2xl font-semibold text-white">XRP Trading Desk</h2>
         <button onClick={enableNotifs} className="text-xs text-cyan-300 underline">
@@ -269,7 +269,7 @@ export function TradingDeskPanel() {
         <button onClick={copyWallet} className="text-xs text-cyan-400">{copied ? 'Copied' : 'Copy'}</button>
       </div>
 
-      <div className={`rounded-2xl px-4 py-4 mb-3 text-center border ${mode === 'auto' ? 'bg-cyan-500/20 border-cyan-400' : mode === 'exits' ? 'bg-teal-700/30 border-teal-400' : 'bg-slate-700/40 border-slate-500'}`}>
+      <div className={`rounded-2xl px-3 sm:px-4 py-3 sm:py-4 mb-3 text-center border ${mode === 'auto' ? 'bg-cyan-500/20 border-cyan-400' : mode === 'exits' ? 'bg-teal-700/30 border-teal-400' : 'bg-slate-700/40 border-slate-500'}`}>
         <div className="text-xs tracking-widest text-cyan-200/70">TRADING MODE</div>
         <div className="text-3xl font-semibold mt-1">{mode === 'auto' ? 'AUTO' : mode === 'exits' ? 'EXITS ONLY' : 'PAUSED'}</div>
         {pausedByRisk && <div className="text-xs text-red-300 mt-1">Paused by daily loss</div>}
