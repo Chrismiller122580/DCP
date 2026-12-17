@@ -6,5 +6,11 @@
   "env": {
     "API_URL": "https://dcp-production.up.railway.app",
     "NEXT_PUBLIC_API_ORIGIN": "https://dcp-production.up.railway.app"
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/cron/sweep",
+      "schedule": "0 19 * * *"
+    }
+  ]
 }
