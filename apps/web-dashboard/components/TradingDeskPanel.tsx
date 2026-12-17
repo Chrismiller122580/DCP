@@ -161,8 +161,9 @@ export function TradingDeskPanel() {
   useEffect(() => {
     const load = async () => {
       setScanning(true);
+      const statusToken = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
       const s = await fetch('/api/v1/trading/status', {
-        headers: { 'authorization': 'Bearer ' + (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || '' : '') },
+        headers: { authorization: 'Bearer ' + statusToken },
       }).then(r => r.ok ? r.json() : null).catch(() => null);
       if (s && s.balance != null) setStatus(s);
 
