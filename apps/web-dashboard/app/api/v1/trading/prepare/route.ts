@@ -11,7 +11,9 @@ function isAdmin(request: Request) {
 export async function POST(request: Request) {
   if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const body = await request.json().catch(() => ({}));
-  const stored = { ...body, receivedAt: new Date().toISOString(), pending: true };
+  const universe = await getTrading('universe', null);
+  const names = Array.isArray(universe?.tokens) ? universe.tokens : [];
+  const stored = { ...body, tokens: body.tokens || names, receivedAt: new Date().toISOString(), pending: true };
   if (body.type === 'playback') {
     await setTrading('playback-latest', stored);
     const current = await getTrading('prepare-latest', null);
