@@ -8,10 +8,29 @@ function fmt(n: number | null | undefined) {
   return Number(n).toLocaleString(undefined, { maximumFractionDigits: 4 });
 }
 
+function toCSV(rows: any[]) {
+  if (!rows.length) return '';
+  const headers = ['time', 'type', 'token', 'amount', 'status', 'hash'];
+  const lines = [headers.join(',')];
+  for (const tx of rows) {
+    lines.push([
+      tx.time ? new Date(tx.time).toISOString() : '',
+      tx.type || '',
+      tx.token || '',
+      tx.amount ?? '',
+      tx.status || '',
+      tx.hash || '',
+    ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
+  }
+  return lines.join('\n');
+}
+
 export default function DataPage() {
   const [data, setData] = useState<any>(null);
   const [typeFilter, setTypeFilter] = useState('all');
   const [tokenFilter, setTokenFilter] = useState('all');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
 
   useEffect(() => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || '' : '';
@@ -23,13 +42,30 @@ export default function DataPage() {
 
   const txs = data?.transactions || [];
   const tokens = useMemo(() => Array.from(new Set(txs.map((t: any) => t.token).filter(Boolean))), [txs]);
+
   const filtered = useMemo(() => txs.filter((tx: any) => {
     if (typeFilter !== 'all' && tx.type !== typeFilter) return false;
     if (tokenFilter !== 'all' && tx.token !== tokenFilter) return false;
+    if (fromDate || toDate) {
+      const t = tx.time ? new Date(tx.time).getTime() : 0;
+      if (fromDate && t < new Date(fromDate).getTime()) return false;
+      if (toDate && t > new Date(toDate + 'T23:59:59').getTime()) return false;
+    }
     return true;
-  }), [txs, typeFilter, tokenFilter]);
+  }), [txs, typeFilter, tokenFilter, fromDate, toDate]);
 
   const m = data?.metrics || {};
+
+  function exportCSV() {
+    const csv = toCSV(filtered);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `dcp-trades-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   return (
     <div className="min-h-screen text-white">
@@ -56,7 +92,7 @@ export default function DataPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2 mb-3">
+        <div className="flex flex-wrap gap-2 mb-3 items-end">
           <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} className="bg-black/40 border border-cyan-800 rounded px-2 py-1 text-sm">
             <option value="all">All types</option>
             <option value="Buy">Buys</option>
@@ -68,6 +104,17 @@ export default function DataPage() {
             <option value="all">All tokens</option>
             {tokens.map((t: any) => <option key={t} value={t}>{t}</option>)}
           </select>
+          <label className="text-xs text-cyan-200/70 flex flex-col">
+            From
+            <input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} className="bg-black/40 border border-cyan-800 rounded px-2 py-1 text-sm" />
+          </label>
+          <label className="text-xs text-cyan-200/70 flex flex-col">
+            To
+            <input type="date" value={toDate} onChange={e => setToDate(e.target.value)} className="bg-black/40 border border-cyan-800 rounded px-2 py-1 text-sm" />
+          </label>
+          <button onClick={exportCSV} disabled={!filtered.length} className="bg-cyan-700 hover:bg-cyan-600 disabled:opacity-40 text-xs px-3 py-1.5 rounded">
+            Export CSV
+          </button>
           <span className="text-xs text-cyan-200/50 self-center">{filtered.length} shown</span>
         </div>
 
