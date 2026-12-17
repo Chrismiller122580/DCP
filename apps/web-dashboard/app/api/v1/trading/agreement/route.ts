@@ -91,6 +91,8 @@ export async function POST(request: Request) {
         maxMovePct: 20,
         minVolumePace: desk.minVolumePace,
         maxSpreadPct: desk.maxSpreadPct,
+        minPoolXrp: body.minPoolXrp,
+        maxHoldings: body.maxHoldings,
         note: 'Desk order. Trade with these rules until the desk changes them. Write what you applied to bot-ack.',
       },
       receivedAt: new Date().toISOString(),

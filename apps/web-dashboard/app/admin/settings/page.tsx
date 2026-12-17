@@ -88,7 +88,24 @@ export default function AdminSettingsPage() {
 
   useEffect(() => { searchNames(); }, []);
 
-  async function save(partial: any) {
+  async function saveAll(form: HTMLFormElement) {
+    const read = (name: string) => Number((form.elements.namedItem(name) as HTMLInputElement | null)?.value);
+    const checked = (name: string) => (form.elements.namedItem(name) as HTMLInputElement | null)?.checked ?? false;
+    const partial = {
+      goalXrp: read('goalXrp'),
+      riskLevel: read('riskLevel'),
+      dailyLossLimitXrp: read('dailyLossLimitXrp'),
+      intervalMin: read('intervalMin'),
+      sweepPct: read('sweepPct'),
+      floorXrp: read('floorXrp'),
+      maxDrawdownPct: read('maxDrawdownPct'),
+      minVolumePace: read('minVolumePace'),
+      min24hMove: read('min24hMove'),
+      minPoolXrp: read('minPoolXrp'),
+      maxHoldings: read('maxHoldings'),
+      notificationsEnabled: checked('notificationsEnabled'),
+      soundEnabled: checked('soundEnabled'),
+    };
     setSaving(true);
     setMsg('');
     try {
@@ -99,11 +116,28 @@ export default function AdminSettingsPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Save failed');
+      const told = await fetch('/api/v1/trading/agreement', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token() },
+        body: JSON.stringify({
+          action: 'tell',
+          mode: 'auto',
+          riskLevel: partial.riskLevel,
+          intervalMin: partial.intervalMin,
+          minPoolXrp: partial.minPoolXrp,
+          maxHoldings: partial.maxHoldings,
+          rules: {
+            min24hMove: partial.min24hMove,
+            minVolumePace: partial.minVolumePace,
+            maxSpreadPct: data.maxSpreadPct ?? 2.5,
+          },
+        }),
+      });
       setPrefs(data);
-      setMsg('Saved');
+      sendPlayback({ ...partial, rules: { min24hMove: partial.min24hMove, minVolumePace: partial.minVolumePace, maxSpreadPct: data.maxSpreadPct ?? 2.5 } });
       notifySetting('preferences', prefs, data);
-      sendPlayback(partial);
-      setTimeout(() => setMsg(''), 2000);
+      setMsg(told.ok ? 'Saved and sent to the bot' : 'Saved. The bot did not take the update.');
+      setTimeout(() => setMsg(''), 2500);
     } catch (e: any) {
       setMsg(e.message || 'Save failed');
     } finally {
@@ -121,28 +155,28 @@ export default function AdminSettingsPage() {
         {error && <div className="text-red-400 text-sm mb-4">{error}</div>}
 
         {prefs && (
-          <div className="space-y-4">
+          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); saveAll(e.currentTarget); }}>
             <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-5 space-y-4">
               <div className="text-lg text-cyan-100 font-medium">Trading</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="text-sm text-cyan-200">Goal (XRP / 30d)</label>
-                  <input type="number" defaultValue={prefs.goalXrp ?? 20} onBlur={(e) => save({ goalXrp: Number(e.target.value) })}
+                  <input name="goalXrp" type="number" defaultValue={prefs.goalXrp ?? 20}
                     className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1" />
                 </div>
                 <div>
                   <label className="text-sm text-cyan-200">Risk Level (1–5)</label>
-                  <input type="number" min={1} max={5} defaultValue={prefs.riskLevel ?? 3} onBlur={(e) => save({ riskLevel: Number(e.target.value) })}
+                  <input name="riskLevel" type="number" min={1} max={5} defaultValue={prefs.riskLevel ?? 3}
                     className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1" />
                 </div>
                 <div>
                   <label className="text-sm text-cyan-200">Daily loss limit (XRP)</label>
-                  <input type="number" defaultValue={prefs.dailyLossLimitXrp ?? 8} onBlur={(e) => save({ dailyLossLimitXrp: Number(e.target.value) })}
+                  <input name="dailyLossLimitXrp" type="number" defaultValue={prefs.dailyLossLimitXrp ?? 8}
                     className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1" />
                 </div>
                 <div>
                   <label className="text-sm text-cyan-200">Scan interval (minutes)</label>
-                  <select defaultValue={prefs.intervalMin ?? 30} onChange={(e) => save({ intervalMin: Number(e.target.value) })}
+                  <select name="intervalMin" defaultValue={prefs.intervalMin ?? 30}
                     className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1">
                     <option value={15}>15</option>
                     <option value={30}>30</option>
@@ -158,12 +192,12 @@ export default function AdminSettingsPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="text-sm text-cyan-200">Sweep % of excess</label>
-                  <input type="number" min={0} max={100} defaultValue={prefs.sweepPct ?? 50} onBlur={(e) => save({ sweepPct: Number(e.target.value) })}
+                  <input name="sweepPct" type="number" min={0} max={100} defaultValue={prefs.sweepPct ?? 50}
                     className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1" />
                 </div>
                 <div>
                   <label className="text-sm text-cyan-200">Floor (XRP kept)</label>
-                  <input type="number" min={0} defaultValue={prefs.floorXrp ?? 1000} onBlur={(e) => save({ floorXrp: Number(e.target.value) })}
+                  <input name="floorXrp" type="number" min={0} defaultValue={prefs.floorXrp ?? 1000}
                     className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1" />
                 </div>
               </div>
@@ -179,29 +213,29 @@ export default function AdminSettingsPage() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="text-sm text-cyan-200">Max drawdown %</label>
-                  <input type="number" min={0} max={50} defaultValue={prefs.maxDrawdownPct ?? 12} onBlur={(e) => save({ maxDrawdownPct: Number(e.target.value) })}
+                  <input name="maxDrawdownPct" type="number" min={0} max={50} defaultValue={prefs.maxDrawdownPct ?? 12}
                     className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1" />
                 </div>
                 <div>
                   <label className="text-sm text-cyan-200">Min volume pace</label>
-                  <input type="number" step="0.1" min={0} defaultValue={prefs.minVolumePace ?? 1.0} onBlur={(e) => save({ minVolumePace: Number(e.target.value) })}
+                  <input name="minVolumePace" type="number" step="0.1" min={0} defaultValue={prefs.minVolumePace ?? 1.0}
                     className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1" />
                 </div>
                 <div>
                   <label className="text-sm text-cyan-200">Min 24h move %</label>
-                  <input type="number" min={-50} max={100} defaultValue={prefs.min24hMove ?? 3} onBlur={(e) => save({ min24hMove: Number(e.target.value) })}
+                  <input name="min24hMove" type="number" min={-50} max={100} defaultValue={prefs.min24hMove ?? 3}
                     className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1" />
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="text-sm text-cyan-200">Min pool (XRP)</label>
-                  <input type="number" min={0} step={1000} defaultValue={prefs.minPoolXrp ?? 10000} onBlur={(e) => save({ minPoolXrp: Number(e.target.value) })}
+                  <input name="minPoolXrp" type="number" min={0} step={1000} defaultValue={prefs.minPoolXrp ?? 10000}
                     className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1" />
                 </div>
                 <div>
                   <label className="text-sm text-cyan-200">Holdings</label>
-                  <input type="number" min={1} max={12} step={1} defaultValue={prefs.maxHoldings ?? 3} onBlur={(e) => save({ maxHoldings: Number(e.target.value) })}
+                  <input name="maxHoldings" type="number" min={1} max={12} step={1} defaultValue={prefs.maxHoldings ?? 3}
                     className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1" />
                 </div>
               </div>
@@ -252,18 +286,20 @@ export default function AdminSettingsPage() {
             <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-5 space-y-3">
               <div className="text-lg text-cyan-100 font-medium">Alerts</div>
               <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={!!prefs.notificationsEnabled} onChange={(e) => save({ notificationsEnabled: e.target.checked })} />
+                <input name="notificationsEnabled" type="checkbox" defaultChecked={!!prefs.notificationsEnabled} />
                 Browser notifications
               </label>
               <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={prefs.soundEnabled !== false} onChange={(e) => save({ soundEnabled: e.target.checked })} />
+                <input name="soundEnabled" type="checkbox" defaultChecked={prefs.soundEnabled !== false} />
                 Sound chime
               </label>
             </div>
 
             {msg && <div className="text-sm text-cyan-300">{msg}</div>}
-            {saving && <div className="text-xs text-cyan-200/50">Saving…</div>}
-          </div>
+            <button type="submit" disabled={saving} className="rounded-lg px-4 py-3 text-base font-medium bg-cyan-400 text-slate-950 disabled:opacity-50">
+              {saving ? 'Saving…' : 'Save'}
+            </button>
+          </form>
         )}
       </div>
     </div>
