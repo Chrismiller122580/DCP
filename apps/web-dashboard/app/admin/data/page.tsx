@@ -152,6 +152,21 @@ export default function DataPage() {
           )}
         </div>
 
+        <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-3 sm:p-4 mb-4">
+          <div className="text-cyan-300 text-sm mb-2">Token universe</div>
+          {tokens.length === 0 ? (
+            <div className="text-xs text-cyan-200/50">No tokens in the current scan.</div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {tokens.map(t => (
+                <span key={t} className="text-xs px-2 py-1 rounded-full bg-cyan-950 border border-cyan-800 text-cyan-200">{t}</span>
+              ))}
+            </div>
+          )}
+        </div>
+
+
+
         <div className="flex flex-wrap gap-2 mb-3 items-end">
           <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} className="bg-black/40 border border-cyan-800 rounded px-2 py-1 text-sm">
             <option value="all">All types</option>
@@ -179,18 +194,6 @@ export default function DataPage() {
         </div>
 
         <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-3 sm:p-4 mb-4">
-          <div className="bg-black/30 border border-cyan-900/40 rounded-2xl p-3 sm:p-4 mb-4">
-            <div className="text-cyan-300 text-sm mb-2">Token universe</div>
-            {tokens.length === 0 ? (
-              <div className="text-xs text-cyan-200/50">No tokens in the current scan.</div>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {tokens.map(t => (
-                  <span key={t} className="text-xs px-2 py-1 rounded-full bg-cyan-950 border border-cyan-800 text-cyan-200">{t}</span>
-                ))}
-              </div>
-            )}
-          </div>
           <button type="button" onClick={() => setHistoryOpen(o => !o)} className="w-full flex justify-between items-center text-cyan-300 text-sm mb-2">
             <span>Trade history</span>
             <span className="text-xs text-cyan-200/50">{historyOpen ? '−' : '+'}</span>
