@@ -47,6 +47,7 @@ export function TradingDeskPanel() {
   const [controlsLocked, setControlsLocked] = useState(false);
   const [suggestion, setSuggestion] = useState<any>(null);
   const [scanning, setScanning] = useState(false);
+  const [nextScan, setNextScan] = useState<string | null>(null);
   const [proceedsBalance, setProceedsBalance] = useState<number | null>(null);
   const [proceedsLast, setProceedsLast] = useState<{amount?: number; day?: string} | null>(null);
   const lastSignUrl = useRef<string | null>(null);
@@ -207,6 +208,9 @@ export function TradingDeskPanel() {
         setProceedsBalance(sweep.proceedsBalance ?? null);
         setProceedsLast(sweep.lastAmount != null ? { amount: sweep.lastAmount, day: sweep.lastDay } : null);
       }
+      const scan = await fetch('/api/v1/trading/scan', { headers: { authorization: 'Bearer ' + token } }).then(r => r.ok ? r.json() : null).catch(() => null);
+      if (scan?.nextScanAt) setNextScan(scan.nextScanAt);
+      else if (scan?.due) setNextScan(null);
       setScanning(false);
     };
     load();
@@ -300,7 +304,7 @@ export function TradingDeskPanel() {
         <div className="flex items-center justify-center gap-2 mb-3 text-xs">
           <span className={`inline-block w-2 h-2 rounded-full ${scanning ? 'bg-cyan-400 animate-pulse' : 'bg-cyan-700'}`} />
           <span className="text-cyan-300/80">
-            {scanning ? 'Scanning XRPL…' : 'Live · next scan soon'}
+            {scanning ? 'Scanning XRPL…' : '{nextScan ? `Live · next scan ${new Date(nextScan).toLocaleTimeString()}` : 'Live · next scan soon'}'}
           </span>
           {scanning && (
             <span className="flex gap-0.5">
