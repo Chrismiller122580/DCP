@@ -118,8 +118,19 @@ export function TradingDeskPanel() {
     } catch {}
   };
 
+  const lastNotif = React.useRef<string>('');
   const notify = (title: string, body: string) => {
+    const key = title + '|' + body;
+    if (lastNotif.current === key) return;
+    lastNotif.current = key;
+    setTimeout(() => { if (lastNotif.current === key) lastNotif.current = ''; }, 60000);
     playChime();
+    const entry = { title, body, at: new Date().toISOString() };
+    try {
+      const hist = JSON.parse(localStorage.getItem('dcp-notifs') || '[]');
+      hist.unshift(entry);
+      localStorage.setItem('dcp-notifs', JSON.stringify(hist.slice(0, 50)));
+    } catch {}
     if (notifEnabled && 'Notification' in window && Notification.permission === 'granted') {
       new Notification(title, { body, icon: '/brand/cropped-dcp-icon-192x192.png' });
     }
