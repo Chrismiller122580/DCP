@@ -638,6 +638,55 @@ export function TradingDeskPanel() {
           )}
         </div>
       )}
+      <div className="rounded-xl border border-cyan-900/40 bg-black/30 px-3 py-3 mb-3">
+        <div className="flex items-center justify-between">
+          <div className="text-xs tracking-widest text-cyan-300">WALLET HOLDINGS</div>
+          <button type="button" onClick={() => setShowUsd(v => !v)} className="text-cyan-300 text-sm" aria-label={showUsd ? 'Show amounts in XRP' : 'Show amounts in USD'}>
+            <span className="mr-1">{showUsd ? 'USD' : 'XRP'}</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="inline align-text-bottom">
+              <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
+              <circle cx="12" cy="12" r="2.5" />
+              {showUsd && <path d="M4 20L20 4" />}
+            </svg>
+          </button>
+        </div>
+        {([
+          ['Total holding', Number(status?.total_wallet_value_xrp ?? status?.balance ?? xrpBal)],
+          ['Reserve', Number(status?.reserve_xrp ?? (status?.balance != null && status?.spendable != null ? Number(status.balance) - Number(status.spendable) : NaN))],
+          ['Next payout', proceedsBalance],
+        ] as [string, number][]).map(([label, amount]) => {
+          const n = Number(amount);
+          const text = !Number.isFinite(n) ? '—' : showUsd ? (xrpUsd ? `$${(n * xrpUsd).toLocaleString(undefined, { maximumFractionDigits: 2 })}` : '…') : `${n.toLocaleString(undefined, { maximumFractionDigits: 2 })} XRP`;
+          return (
+            <div key={label} className="flex justify-between items-baseline mt-2">
+              <span className="text-sm text-cyan-200">{label}</span>
+              <span className="text-base font-semibold text-white whitespace-nowrap">{text}</span>
+            </div>
+          );
+        })}
+        <div className="mt-3 space-y-2">
+          {allTokens.map((p) => (
+            <div key={p.token} className="rounded-xl border border-cyan-950 px-3 py-2">
+              <div className="flex justify-between text-sm">
+                <span className="text-cyan-200">{p.token}</span>
+                <span className="text-white">{p.token === 'XRP' && showUsd && xrpUsd && Number(p.amount) ? `$${(Number(p.amount) * xrpUsd).toLocaleString(undefined, { maximumFractionDigits: 2 })}` : p.amount}</span>
+              </div>
+              {(p.valueXrp || p.pnl) && (
+                <div className="flex justify-between text-cyan-200/60 text-xs mt-1">
+                  <span>{p.valueXrp}</span>
+                  <span>{p.pnl}</span>
+                </div>
+              )}
+              {p.token !== 'XRP' && Number(p.amount) > 0 && (
+                <div className="mt-1">
+                  <button onClick={() => postControl('sell_now', p.token)} className="text-red-400 mr-3 text-sm">Sell</button>
+                  <button onClick={() => postControl('move_stop_be', p.token)} className="text-cyan-400 text-sm">BE</button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
       <div className="grid grid-cols-2 gap-3 mb-4">
         <div className="rounded-xl bg-black/40 border border-cyan-800/40 p-3">
           <div className="text-base text-cyan-100">Net P&L</div>
@@ -784,43 +833,6 @@ export function TradingDeskPanel() {
           </div>
         );
       })()}
-      <div className="rounded-xl border border-cyan-900/40 bg-black/30 px-3 py-3 mb-3">
-        <div className="flex items-center justify-between">
-          <div className="text-xs tracking-widest text-cyan-300">WALLET HOLDINGS</div>
-          <button type="button" onClick={() => setShowUsd(v => !v)} className="text-cyan-300 text-sm" aria-label={showUsd ? 'Show amounts in XRP' : 'Show amounts in USD'}>
-            <span className="mr-1">{showUsd ? 'USD' : 'XRP'}</span>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="inline align-text-bottom">
-              <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
-              <circle cx="12" cy="12" r="2.5" />
-              {showUsd && <path d="M4 20L20 4" />}
-            </svg>
-          </button>
-        </div>
-        {([
-          ['Total holding', Number(status?.total_wallet_value_xrp ?? status?.balance ?? xrpBal)],
-          ['Reserve', Number(status?.reserve_xrp ?? (status?.balance != null && status?.spendable != null ? Number(status.balance) - Number(status.spendable) : NaN))],
-          ['Next payout', proceedsBalance],
-        ] as [string, number][]).map(([label, amount]) => {
-          const n = Number(amount);
-          const text = !Number.isFinite(n) ? '—' : showUsd ? (xrpUsd ? `$${(n * xrpUsd).toLocaleString(undefined, { maximumFractionDigits: 2 })}` : '…') : `${n.toLocaleString(undefined, { maximumFractionDigits: 2 })} XRP`;
-          return (
-            <div key={label} className="flex justify-between items-baseline mt-2">
-              <span className="text-sm text-cyan-200">{label}</span>
-              <span className="text-base font-semibold text-white whitespace-nowrap">{text}</span>
-            </div>
-          );
-        })}
-        {allTokens.filter(p => p.token !== 'XRP' && Number(p.amount) !== 0).length > 0 && (
-          <div className="mt-3 space-y-2">
-            {allTokens.filter(p => p.token !== 'XRP' && Number(p.amount) !== 0).map(p => (
-              <div key={p.token} className="flex justify-between text-sm text-cyan-100">
-                <span>{p.token}</span>
-                <span>{p.amount}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
       {lastAction && <div className="text-sm text-cyan-300/70 mb-2">{lastAction}</div>}
 
       {suggestion && (
