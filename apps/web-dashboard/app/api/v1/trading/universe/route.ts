@@ -86,6 +86,26 @@ async function catalogFor(enabled: Set<string>, off: Set<string>) {
   return { lines, catalog };
 }
 
+
+function researchCommand(buy: string[], catalog: { token: string }[]) {
+  const research = catalog.map((row) => row.token);
+  const tradable = catalog.filter((row: any) => row.tradable).map((row) => row.token);
+  return {
+    type: 'command',
+    action: 'set_universe',
+    pending: true,
+    source: 'desk',
+    payload: {
+      tokens: research,
+      research,
+      tradable,
+      buy,
+      note: 'Research every name in tokens. That is the full Settings list. Buy only names in tradable. If a name has no trust line, say so in the scan reason and do not buy it.',
+    },
+    receivedAt: new Date().toISOString(),
+  };
+}
+
 export async function GET(request: Request) {
   if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   try {
@@ -96,18 +116,16 @@ export async function GET(request: Request) {
     for (const token of lines.keys()) if (!off.has(token)) enabled.add(token);
     const { catalog } = await catalogFor(enabled, off);
     const tokens = catalog.filter((row) => row.enabled).map((row) => row.token);
+    const research = catalog.map((row) => row.token);
     const previous = clean(stored?.tokens).join(',');
-    if (tokens.join(',') !== previous) {
-      await setTrading('universe', { tokens, off: [...off], at: new Date().toISOString() });
-      const command = {
-        type: 'command', action: 'set_universe', pending: true, source: 'desk',
-        payload: { tokens, note: 'New trust lines are on. Scan these names.' },
-        receivedAt: new Date().toISOString(),
-      };
+    const previousResearch = clean(stored?.research).join(',');
+    if (tokens.join(',') !== previous || research.join(',') !== previousResearch) {
+      const command = researchCommand(tokens, catalog);
+      await setTrading('universe', { tokens, research, off: [...off], at: command.receivedAt });
       await setTrading('prepare-latest', command);
       await setTrading('command-latest', command);
     }
-    return NextResponse.json({ tokens, catalog, saved: true });
+    return NextResponse.json({ tokens, research, catalog, saved: true });
   } catch (e: any) {
     return NextResponse.json({ error: e.message || 'Name search failed' }, { status: 500 });
   }
@@ -130,20 +148,10 @@ export async function POST(request: Request) {
   }
   const tokens = picture.catalog.filter((row) => row.enabled).map((row) => row.token);
   const blocked = picture.catalog.filter((row) => asked.includes(row.token) && !row.tradable).map((row) => ({ token: row.token, reason: row.reason }));
-  const row = { tokens, off: [...off], at: new Date().toISOString() };
-  const command = {
-    type: 'command',
-    action: 'set_universe',
-    pending: true,
-    source: 'desk',
-    payload: {
-      tokens,
-      note: 'Only names with a trust line. Do not buy a name that is not on this list.',
-    },
-    receivedAt: new Date().toISOString(),
-  };
+  const command = researchCommand(tokens, picture.catalog);
+  const row = { tokens, research: command.payload.research, off: [...off], at: command.receivedAt };
   await setTrading('universe', row);
   await setTrading('prepare-latest', command);
   await setTrading('command-latest', command);
-  return NextResponse.json({ ok: true, tokens, catalog: picture.catalog, blocked, saved: true });
+  return NextResponse.json({ ok: true, tokens, research: command.payload.research, catalog: picture.catalog, blocked, saved: true });
 }
