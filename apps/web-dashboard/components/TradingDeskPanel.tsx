@@ -389,7 +389,7 @@ export function TradingDeskPanel() {
       } else if (link?.url) setSignLink(link);
 
       const pos = await fetch('/api/v1/trading/positions').then(r => r.json()).catch(() => null);
-      if (Array.isArray(pos) && pos.length > 0) setPositions(pos);
+      if (Array.isArray(pos)) setPositions(pos);
       const ln = await fetch('/api/v1/trading/lines').then(r => r.json()).catch(() => []);
       if (Array.isArray(ln) && !ledgerRef.current.on) setLines(ln);
 
@@ -497,6 +497,7 @@ export function TradingDeskPanel() {
           });
         }
         if (Array.isArray(data.reasons)) setScanReasons(data.reasons);
+        if (Array.isArray(data.positions)) setPositions(data.positions);
       });
       const again = (wait: number) => { es?.close(); if (!closed) timer = setTimeout(open, wait); };
       es.addEventListener('end', () => again(300));
@@ -804,7 +805,7 @@ export function TradingDeskPanel() {
         </div>
         <div className="rounded-xl bg-black/40 border border-cyan-800/40 p-3">
           <div className="text-sm text-cyan-200">Proceeds</div>
-          <div className="text-4xl font-semibold text-white whitespace-nowrap">{money(nextPayout).replace(' XRP', '')}</div>
+          <div className="text-4xl font-semibold text-white whitespace-nowrap">{proceedsBalance == null ? '—' : money(proceedsBalance).replace(' XRP', '')}</div>
           <div className="text-sm text-cyan-200/80 mt-1">{proceedsLast?.amount != null ? `Last sweep ${proceedsLast.amount}` : 'Nothing swept yet'}</div>
           <button type="button" disabled={sweeping} onClick={sweepNow} className="mt-2 rounded-lg px-3 py-2 text-sm font-medium bg-cyan-400 text-slate-950 disabled:opacity-50">
             {sweeping ? 'Sweeping…' : 'Sweep now'}
@@ -819,6 +820,34 @@ export function TradingDeskPanel() {
           </div>
         ))}
       </div>
+
+      {positions.filter((p) => p?.status === 'open' || Math.abs(Number(p?.amount)) > 0).map((p) => {
+        const tradePnl = Number(p.pnl);
+        const down = Number.isFinite(tradePnl) && tradePnl < 0;
+        const exitAt = p.time_stop_utc ? new Date(p.time_stop_utc).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+        return (
+          <div key={p.token} className="rounded-xl border border-cyan-900/40 bg-black/30 px-3 py-3 mb-3">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-xs tracking-widest text-cyan-300">OPEN</div>
+                <div className="text-xl font-semibold text-white">{p.token}</div>
+              </div>
+              <div className={`text-xl font-semibold ${down ? 'text-red-300' : 'text-emerald-400'}`}>
+                {Number.isFinite(tradePnl) ? `${tradePnl >= 0 ? '+' : ''}${tradePnl.toFixed(2)} XRP` : '—'}
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-1 mt-2 text-sm text-cyan-100">
+              <div>Now {money(Number(p.valueXrp))}</div>
+              <div>Cost {money(Number(p.cost_basis_xrp))}</div>
+              <div>Stop {p.stop_loss_price != null ? Number(p.stop_loss_price).toPrecision(4) : '—'}</div>
+              <div>Target {p.take_profit_price != null ? Number(p.take_profit_price).toPrecision(4) : '—'}</div>
+            </div>
+            {exitAt && <div className="text-xs text-cyan-200/70 mt-2">Sells by {exitAt} if it is still open</div>}
+            <button type="button" disabled={preparing} onClick={() => { setPreparing(true); postControl('sell', p.token, { token: p.token, side: 'sell' }).finally(() => setPreparing(false)); setBuyNote(`Sell ${p.token} sent to the bot.`); notify('Sell sent', p.token); }} className={btn + ' mt-3'}>Sell {p.token}</button>
+          </div>
+        );
+      })}
+
       <div className="flex items-center justify-between mb-4 text-sm">
         <div className="flex items-center gap-2 text-cyan-200">
           <span className={`inline-block w-2 h-2 rounded-full ${ledgerLive ? 'bg-cyan-400 animate-pulse' : 'bg-cyan-700'}`} />
