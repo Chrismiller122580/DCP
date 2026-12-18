@@ -442,6 +442,8 @@ export function TradingDeskPanel() {
     };
     const applyBalance = (account: string, drops: number, owners: number) => {
       const bal = drops / 1e6;
+      if (account === PROCEEDS) { setProceedsBalance(bal); return; }
+      if (account !== WALLET) return;
       const reserve = reserves.base + reserves.inc * owners;
       const spendable = Math.max(0, bal - reserve);
       ledgerRef.current = { on: true, balance: bal, spendable, reserve };
