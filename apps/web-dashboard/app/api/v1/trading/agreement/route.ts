@@ -93,7 +93,8 @@ export async function POST(request: Request) {
         maxSpreadPct: desk.maxSpreadPct,
         minPoolXrp: body.minPoolXrp,
         maxHoldings: body.maxHoldings,
-        note: 'Desk order. Trade with these rules until the desk changes them. Write what you applied to bot-ack.',
+        cooldownHours: [0, 3, 6, 12, 24].includes(Number(body.cooldownHours)) ? Number(body.cooldownHours) : undefined,
+        note: 'Desk order. Trade with these rules until the desk changes them. cooldownHours is the wait after a sell before that name can be bought again. 0 means no wait. Write what you applied to bot-ack.',
       },
       receivedAt: new Date().toISOString(),
     };
