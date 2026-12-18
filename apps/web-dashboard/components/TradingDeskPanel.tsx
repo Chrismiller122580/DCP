@@ -169,6 +169,8 @@ export function TradingDeskPanel() {
   const [nextScan, setNextScan] = useState<string | null>(null);
   const [proceedsBalance, setProceedsBalance] = useState<number | null>(null);
   const [proceedsLast, setProceedsLast] = useState<{amount?: number; day?: string} | null>(null);
+  const [proceedsChoice, setProceedsChoice] = useState<string>('');
+  const [rollbackNote, setRollbackNote] = useState('');
   const lastSignUrl = useRef<string | null>(null);
 
   const [open, setOpen] = useState({
@@ -413,6 +415,7 @@ export function TradingDeskPanel() {
         }
         if (sweep.sweptTotal != null) setProceedsBalance(Number(sweep.sweptTotal));
         setProceedsLast(sweep.lastAmount != null ? { amount: sweep.lastAmount, day: sweep.lastDay } : null);
+        if (sweep.proceedsChoice?.choice) setProceedsChoice(sweep.proceedsChoice.choice);
       }
       const scan = await fetch('/api/v1/trading/scan', { headers: { authorization: 'Bearer ' + token } }).then(r => r.ok ? r.json() : null).catch(() => null);
       if (scan?.nextScanAt) setNextScan(scan.nextScanAt);
@@ -735,6 +738,24 @@ export function TradingDeskPanel() {
   const holding = Number(status?.total_wallet_value_xrp ?? status?.balance ?? xrpBal);
   const reserve = Number(status?.reserve_xrp ?? (status?.balance != null && status?.spendable != null ? Number(status.balance) - Number(status.spendable) : NaN));
   const nextPayout = Math.max(0, xrpBal - Number(floorXrp || 0)) * (Number(sweepPct) || 0) / 100;
+  const chooseProceeds = async (choice: 'leave' | 'rollback') => {
+    const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+    const res = await fetch('/api/v1/trading/sweep', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
+      body: JSON.stringify({ action: 'proceeds_choice', choice, amount: proceedsBalance }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setProceedsChoice(choice);
+    if (choice === 'leave') {
+      setRollbackNote('');
+      setBuyNote('Left in the fund.');
+      return;
+    }
+    const back = data.rollback;
+    setRollbackNote(back ? `Send ${Number(back.amount).toFixed(2)} XRP from ${back.from} to ${back.to} in Xaman. The trading key cannot pull it back.` : 'Roll back did not get the payment details.');
+  };
+
   const sweepNow = async () => {
     setSweeping(true);
     const token = localStorage.getItem('adminToken') || 'temp-admin-token';
@@ -1087,9 +1108,22 @@ export function TradingDeskPanel() {
             <div>
               <div>Sweep {sweepPct}% of excess over {floorXrp} XRP</div>
               <div className="mt-1 text-cyan-300">
-                Swept from trading: <span className="text-cyan-100 font-medium">{proceedsBalance != null ? proceedsBalance.toFixed(2) + ' XRP' : '—'}</span>
-                {proceedsLast?.amount != null && <span className="text-cyan-200/50"> · last {proceedsLast.amount} on {proceedsLast.day}</span>}
+                {proceedsBalance != null && proceedsBalance > 0 ? (
+                  proceedsChoice === 'leave' ? (
+                    <span>{proceedsBalance.toFixed(2)} XRP was left in the fund.</span>
+                  ) : (
+                    <span>{proceedsBalance.toFixed(2)} XRP was swept out of trading. Leave it in the fund, or roll it back into the trading wallet?</span>
+                  )
+                ) : 'Nothing has been swept yet.'}
+                {proceedsLast?.amount != null && <span className="text-cyan-200/50"> Last sweep {proceedsLast.amount} on {proceedsLast.day}.</span>}
               </div>
+              {proceedsBalance != null && proceedsBalance > 0 && proceedsChoice !== 'leave' && (
+                <div className="flex flex-wrap gap-2 mt-2">
+                  <button type="button" onClick={() => chooseProceeds('leave')} className="rounded-lg px-3 py-2 text-sm bg-slate-700 text-cyan-100">Leave in the fund</button>
+                  <button type="button" onClick={() => chooseProceeds('rollback')} className="rounded-lg px-3 py-2 text-sm bg-cyan-400 text-slate-950">Roll back into trading</button>
+                </div>
+              )}
+              {rollbackNote && <div className="text-sm text-amber-200 mt-2">{rollbackNote}</div>}
             </div>
             <div className="flex items-center gap-2">
               <input type="range" min={0} max={100} value={sweepPct} disabled={controlsLocked} onChange={(e) => { const v = Number(e.target.value); setSweepPct(v); postControl('sweep_pct', v, { sweepPct: v }); saveToServer({ sweepPct: v }); sendPlayback({ sweepPct: v }); fetch('/api/v1/trading/sweep', { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + (localStorage.getItem('adminToken') || 'temp-admin-token') }, body: JSON.stringify({ pct: v }) }).catch(() => {}); }} className="flex-1 disabled:opacity-40" />
