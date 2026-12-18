@@ -52,6 +52,8 @@ async function withLimits(prefs: any) {
   const minVolumePace = Number(limits?.minVolumePace);
   const maxDrawdownPct = Number(limits?.maxDrawdownPct);
   const maxSpreadPct = Number(limits?.maxSpreadPct);
+  const allowed = [0, 3, 6, 12, 24];
+  const cooldownHours = allowed.includes(Number(limits?.cooldownHours)) ? Number(limits.cooldownHours) : 6;
   return {
     ...prefs,
     minPoolXrp: Number.isFinite(minPoolXrp) ? minPoolXrp : 10000,
@@ -60,6 +62,7 @@ async function withLimits(prefs: any) {
     minVolumePace: Number.isFinite(minVolumePace) ? minVolumePace : prefs.minVolumePace,
     maxDrawdownPct: Number.isFinite(maxDrawdownPct) ? maxDrawdownPct : prefs.maxDrawdownPct,
     maxSpreadPct: Number.isFinite(maxSpreadPct) ? maxSpreadPct : prefs.maxSpreadPct,
+    cooldownHours,
   };
 }
 
@@ -108,6 +111,7 @@ export async function POST(request: Request) {
     take('minVolumePace', 0, 20);
     take('maxDrawdownPct', 0, 50);
     take('maxSpreadPct', 0.1, 20);
+    if ([0, 3, 6, 12, 24].includes(Number(body.cooldownHours))) next.cooldownHours = Number(body.cooldownHours);
     if (next.maxHoldings != null) next.maxHoldings = Math.round(Number(next.maxHoldings));
     await setTrading('buy-limits', next);
     return NextResponse.json(await withLimits({ email: user.email, ...prefs }));
