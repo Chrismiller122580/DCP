@@ -15,6 +15,7 @@ export default function AdminSettingsPage() {
   const [error, setError] = useState<string | null>(null);
   const [names, setNames] = useState<string[]>([]);
   const [catalog, setCatalog] = useState<{ token: string; tradable: boolean; enabled: boolean; reason: string }[]>([]);
+  const [prices, setPrices] = useState<Record<string, any>>({});
   const [searching, setSearching] = useState(false);
 
   const token = () => (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token');
@@ -87,6 +88,24 @@ export default function AdminSettingsPage() {
   }
 
   useEffect(() => { searchNames(); }, []);
+
+  useEffect(() => {
+    let stop = false;
+    const load = () => {
+      fetch('/api/v1/trading/prices', { headers: { authorization: 'Bearer ' + token() } })
+        .then(r => r.ok ? r.json() : null)
+        .then(d => {
+          if (stop || !d?.rows) return;
+          const next: Record<string, any> = {};
+          for (const row of d.rows) next[row.token] = row;
+          setPrices(next);
+        })
+        .catch(() => {});
+    };
+    load();
+    const id = setInterval(load, 60000);
+    return () => { stop = true; clearInterval(id); };
+  }, []);
 
   async function saveAll(form: HTMLFormElement) {
     const read = (name: string) => Number((form.elements.namedItem(name) as HTMLInputElement | null)?.value);
@@ -253,25 +272,30 @@ export default function AdminSettingsPage() {
                 <div className="text-lg text-cyan-100 font-medium">Names</div>
                 <button type="button" onClick={searchNames} disabled={searching} className="rounded-lg px-4 py-2 text-sm bg-cyan-500 text-white disabled:opacity-50">{searching ? 'Searching…' : 'Search'}</button>
               </div>
-              <div className="text-sm text-cyan-200/60">The bot prices every name here. On can be bought. Why not means there is no trust line, so it can be priced but not bought.</div>
+              <div className="text-sm text-cyan-200/60">Every name is priced here. On can be bought. Open line means it looks worth buying, but Xaman has no trust line yet.</div>
               {catalog.length === 0 && <div className="text-sm text-cyan-200/60">Search checks the wallet and the last scan.</div>}
               <div>
-                {catalog.map(row => (
+                {[...catalog].sort((a, b) => Number(!!prices[b.token]?.suggest) - Number(!!prices[a.token]?.suggest) || Number(b.tradable) - Number(a.tradable) || a.token.localeCompare(b.token)).map(row => {
+                  const quote = prices[row.token];
+                  const suggest = !!quote?.suggest && !row.tradable;
+                  return (
                   <div key={row.token} className="flex items-center justify-between gap-3 py-3 border-b border-cyan-900/40">
                     <div>
                       <div className="text-base text-white">{row.token}</div>
-                      <div className={row.tradable ? 'text-sm text-emerald-400' : 'text-sm text-amber-300'}>{row.reason}</div>
+                      <div className={suggest ? 'text-sm text-amber-300' : row.tradable ? 'text-sm text-emerald-400' : 'text-sm text-cyan-200/70'}>{quote?.price || row.reason}</div>
+                      {suggest && <div className="text-sm text-amber-300">{quote.reason}</div>}
                     </div>
                     <button
                       type="button"
                       onClick={() => {
-                        if (!row.tradable) { setMsg(row.token + ': ' + row.reason); return; }
+                        if (!row.tradable) { setMsg(quote?.reason || row.token + ': ' + row.reason); return; }
                         saveNames(row.enabled ? names.filter(n => n !== row.token) : [...names, row.token]);
                       }}
-                      className={row.enabled ? 'rounded-lg px-4 py-2 text-sm bg-cyan-500 text-white' : 'rounded-lg px-4 py-2 text-sm bg-slate-700 text-cyan-100'}
-                    >{row.tradable ? (row.enabled ? 'On' : 'Off') : 'Why not'}</button>
+                      className={row.enabled ? 'rounded-lg px-4 py-2 text-sm bg-cyan-500 text-white' : suggest ? 'rounded-lg px-4 py-2 text-sm bg-amber-400 text-slate-950' : 'rounded-lg px-4 py-2 text-sm bg-slate-700 text-cyan-100'}
+                    >{row.tradable ? (row.enabled ? 'On' : 'Off') : suggest ? 'Open line' : 'Why not'}</button>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
