@@ -64,12 +64,28 @@ export async function GET(request: Request) {
   const cfg = await getTrading('sweep', { pct: 50, floor: FLOOR_DEFAULT, time: '14:00', lastDay: null });
   const balance = await proceedsBalance();
   const sweptTotal = await sweptFromTrading();
-  return NextResponse.json({ ...cfg, proceeds: PROCEEDS, proceedsBalance: balance, sweptTotal });
+  const choice = await getTrading('proceeds-choice', null);
+  return NextResponse.json({ ...cfg, proceeds: PROCEEDS, proceedsBalance: balance, sweptTotal, proceedsChoice: choice });
 }
 
 export async function POST(request: Request) {
   if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const body = await request.json().catch(() => ({}));
+  if (body.action === 'proceeds_choice') {
+    const choice = body.choice === 'rollback' ? 'rollback' : 'leave';
+    const saved = { choice, amount: Number(body.amount) || 0, at: new Date().toISOString() };
+    await setTrading('proceeds-choice', saved);
+    return NextResponse.json({
+      ok: true,
+      choice: saved,
+      rollback: choice === 'rollback' ? {
+        amount: Number(body.amount) || 0,
+        from: PROCEEDS,
+        to: TRADING_WALLET,
+        note: 'The app can only send from the trading wallet. Roll back has to be signed by the proceeds wallet in Xaman.',
+      } : null,
+    });
+  }
   let cfg = await getTrading('sweep', { pct: 50, floor: FLOOR_DEFAULT, time: '14:00', lastDay: null });
   try {
     const prefs = await getTrading('preferences', {});
