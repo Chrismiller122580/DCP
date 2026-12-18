@@ -122,6 +122,7 @@ export default function AdminSettingsPage() {
       min24hMove: read('min24hMove'),
       minPoolXrp: read('minPoolXrp'),
       maxHoldings: read('maxHoldings'),
+      cooldownHours: read('cooldownHours'),
       notificationsEnabled: checked('notificationsEnabled'),
       soundEnabled: checked('soundEnabled'),
     };
@@ -145,6 +146,7 @@ export default function AdminSettingsPage() {
           intervalMin: partial.intervalMin,
           minPoolXrp: partial.minPoolXrp,
           maxHoldings: partial.maxHoldings,
+          cooldownHours: partial.cooldownHours,
           rules: {
             min24hMove: partial.min24hMove,
             minVolumePace: partial.minVolumePace,
@@ -153,8 +155,18 @@ export default function AdminSettingsPage() {
         }),
       });
       setPrefs(data);
-      sendPlayback({ ...partial, rules: { min24hMove: partial.min24hMove, minVolumePace: partial.minVolumePace, maxSpreadPct: data.maxSpreadPct ?? 2.5 } });
-      notifySetting('preferences', prefs, data);
+      sendPlayback({ ...partial, cooldownHours: partial.cooldownHours, rules: { min24hMove: partial.min24hMove, minVolumePace: partial.minVolumePace, maxSpreadPct: data.maxSpreadPct ?? 2.5 } });
+      notifySetting('cooldownHours', prefs?.cooldownHours ?? 6, partial.cooldownHours);
+      await fetch('/api/v1/trading/prepare', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token() },
+        body: JSON.stringify({
+          type: 'command',
+          action: 'cooldown_hours',
+          value: partial.cooldownHours,
+          payload: { cooldownHours: partial.cooldownHours, note: 'Wait this many hours after a sell before buying that name again. 0 means no wait.' },
+        }),
+      });
       setMsg(told.ok ? 'Saved and sent to the bot' : 'Saved. The bot did not take the update.');
       setTimeout(() => setMsg(''), 2500);
     } catch (e: any) {
@@ -201,6 +213,17 @@ export default function AdminSettingsPage() {
                     <option value={30}>30</option>
                     <option value={60}>60</option>
                     <option value={240}>240</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-sm text-cyan-200">Cooldown after a sell (hours)</label>
+                  <select name="cooldownHours" defaultValue={prefs.cooldownHours ?? 6}
+                    className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1">
+                    <option value={0}>0</option>
+                    <option value={3}>3</option>
+                    <option value={6}>6</option>
+                    <option value={12}>12</option>
+                    <option value={24}>24</option>
                   </select>
                 </div>
               </div>
