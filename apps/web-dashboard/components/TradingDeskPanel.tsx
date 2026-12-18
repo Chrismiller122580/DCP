@@ -13,7 +13,7 @@ function grab(re: RegExp, text: string): number | null {
 
 function scoreToken(row: ScanRow, rules: ScoreRules) {
   const reason = row.reason || '';
-  const move24 = grab(/24h move\s+([+-]?[0-9.]+)%/i, reason);
+  const move24 = grab(/24h move\s+([+-]?[0-9.]+)%/i, reason) ?? grab(/24h\s+([+-]?[0-9.]+)%/i, reason);
   const move4 = grab(/4h ago,\s*([+-]?[0-9.]+)%/i, reason);
   const move = move24 ?? move4;
   const moveLabel = move24 != null ? '24h' : '4h';
@@ -1174,7 +1174,10 @@ export function TradingDeskPanel() {
                   <div className={s.pass ? 'text-emerald-400' : 'text-amber-200'}>{r.token}: {s.pass ? 'Pass' : s.fails[0]}</div>
                   {clock && <div className="text-cyan-200/70 text-xs whitespace-nowrap">{clock}</div>}
                 </div>
-                <div className="text-cyan-200/40 text-xs">{r.reason}</div>
+                <div className="text-cyan-200/70 text-xs">
+                  {[s.move != null ? `24h ${s.move > 0 ? '+' : ''}${s.move}%` : '', s.pace != null ? `volume ${s.pace}x` : '', s.spread != null ? `spread ${s.spread}%` : ''].filter(Boolean).join(' · ') || 'No numbers in this scan'}
+                </div>
+                {s.pass && /4h trend failed/i.test(r.reason || '') && <div className="text-amber-200/80 text-xs">Your rules pass. The bot also wants the 4h price to be up, and that is not one of these settings.</div>}
               </li>
             );
           })}
