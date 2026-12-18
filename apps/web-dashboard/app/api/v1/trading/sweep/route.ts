@@ -32,11 +32,39 @@ async function proceedsBalance(): Promise<number | null> {
   }
 }
 
+
+async function sweptFromTrading(): Promise<number> {
+  let marker: any;
+  let total = 0;
+  for (let page = 0; page < 10; page++) {
+    const params: any = { account: PROCEEDS, ledger_index_min: -1, ledger_index_max: -1, limit: 200 };
+    if (marker) params.marker = marker;
+    const res = await fetch('https://xrplcluster.com', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ method: 'account_tx', params: [params] }),
+    });
+    const result = (await res.json())?.result || {};
+    for (const row of result.transactions || []) {
+      const tx = row.tx || row.tx_json || {};
+      const meta = row.meta || {};
+      if (tx.TransactionType !== 'Payment' || meta.TransactionResult !== 'tesSUCCESS') continue;
+      if (tx.Account !== TRADING_WALLET || tx.Destination !== PROCEEDS) continue;
+      if (typeof tx.Amount !== 'string') continue;
+      total += Number(tx.Amount) / 1e6;
+    }
+    marker = result.marker;
+    if (!marker) break;
+  }
+  return Math.round(total * 1e6) / 1e6;
+}
+
 export async function GET(request: Request) {
   if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const cfg = await getTrading('sweep', { pct: 50, floor: FLOOR_DEFAULT, time: '14:00', lastDay: null });
   const balance = await proceedsBalance();
-  return NextResponse.json({ ...cfg, proceeds: PROCEEDS, proceedsBalance: balance });
+  const sweptTotal = await sweptFromTrading();
+  return NextResponse.json({ ...cfg, proceeds: PROCEEDS, proceedsBalance: balance, sweptTotal });
 }
 
 export async function POST(request: Request) {
