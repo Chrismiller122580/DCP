@@ -144,6 +144,7 @@ export function TradingDeskPanel() {
   const [lines, setLines] = useState<any[]>([]);
   const [recentTx, setRecentTx] = useState<any[]>([]);
   const [scanReasons, setScanReasons] = useState<any[]>([]);
+  const [lineSuggestions, setLineSuggestions] = useState<any[]>([]);
   const [showAllScans, setShowAllScans] = useState(false);
   const [events, setEvents] = useState<string[]>(['Panel loaded']);
   const [lastAction, setLastAction] = useState<string>('');
@@ -507,6 +508,21 @@ export function TradingDeskPanel() {
     return () => { closed = true; clearTimeout(timer); es?.close(); };
   }, []);
 
+  useEffect(() => {
+    let stop = false;
+    const load = () => {
+      const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+      const q = `minMove=${encodeURIComponent(rules.min24hMove)}&minPace=${encodeURIComponent(rules.minVolumePace)}`;
+      fetch('/api/v1/trading/prices?' + q, { headers: { authorization: 'Bearer ' + token } })
+        .then(r => r.ok ? r.json() : null)
+        .then(data => { if (!stop && Array.isArray(data?.suggestions)) setLineSuggestions(data.suggestions); })
+        .catch(() => {});
+    };
+    load();
+    const id = setInterval(load, 60000);
+    return () => { stop = true; clearInterval(id); };
+  }, [rules.min24hMove, rules.minVolumePace]);
+
   const postControl = async (action: string, value: any, extra?: Record<string, any>) => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
     const res = await fetch('/api/v1/trading/prepare', {
@@ -856,6 +872,19 @@ export function TradingDeskPanel() {
         <button type="button" onClick={() => setShowUsd(v => !v)} className="text-cyan-300" aria-label={showUsd ? 'Show amounts in XRP' : 'Show amounts in USD'}>{showUsd ? 'USD' : 'XRP'}</button>
       </div>
       <div className="text-sm text-cyan-100 mb-4">{bookLine}</div>
+      {lineSuggestions.length > 0 && (
+        <div className="rounded-xl border border-amber-400/50 bg-amber-950/30 px-3 py-3 mb-3">
+          <div className="text-xs tracking-widest text-amber-200">OPEN A LINE</div>
+          {lineSuggestions.map((row) => (
+            <div key={row.token} className="mt-2">
+              <div className="text-lg font-semibold text-white">{row.token}</div>
+              <div className="text-sm text-amber-100">{row.reason}</div>
+            </div>
+          ))}
+          <a href="/admin/settings" className="inline-block mt-3 rounded-lg px-3 py-2 text-sm font-medium bg-amber-400 text-slate-950">Review in Settings</a>
+        </div>
+      )}
+
       <div className="rounded-xl border border-cyan-900/40 bg-black/30 px-3 py-3 mb-3">
         <div className="text-xs tracking-widest text-cyan-300">WALLET HOLDINGS</div>
         <div className="mt-3 space-y-2">
