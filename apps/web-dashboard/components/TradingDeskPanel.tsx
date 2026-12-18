@@ -844,8 +844,8 @@ export function TradingDeskPanel() {
           <div className="text-sm text-cyan-200/80 mt-1">Goal {goal} · {pnlMode === 'xrp' ? `${progress.toFixed(0)}%` : `${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)} XRP`}</div>
         </div>
         <div className="rounded-xl bg-black/40 border border-cyan-800/40 p-3">
-          <div className="text-sm text-cyan-200">Proceeds</div>
-          <div className="text-4xl font-semibold text-white whitespace-nowrap">{proceedsBalance == null ? '—' : money(proceedsBalance).replace(' XRP', '')}</div>
+          <div className="text-sm text-cyan-200">Next payout</div>
+          <div className="text-4xl font-semibold text-white whitespace-nowrap">{money(nextPayout).replace(' XRP', '')}</div>
           <div className="text-sm text-cyan-200/80 mt-1">{proceedsLast?.amount != null ? `Last sweep ${proceedsLast.amount}` : 'Nothing swept yet'}</div>
           <button type="button" disabled={sweeping} onClick={sweepNow} className="mt-2 rounded-lg px-3 py-2 text-sm font-medium bg-cyan-400 text-slate-950 disabled:opacity-50">
             {sweeping ? 'Sweeping…' : 'Sweep now'}
@@ -853,7 +853,7 @@ export function TradingDeskPanel() {
         </div>
       </div>
       <div className="grid grid-cols-3 gap-2 mb-3">
-        {([['Holding', holding], ['Reserve', reserve], ['Next payout', nextPayout]] as [string, number][]).map(([label, amount]) => (
+        {([['Holding', holding], ['Reserve', reserve], ['Proceeds', proceedsBalance ?? NaN]] as [string, number][]).map(([label, amount]) => (
           <div key={label} className="rounded-xl bg-black/30 border border-cyan-900/40 px-2 py-2">
             <div className="text-xs text-cyan-200/70">{label}</div>
             <div className="text-lg font-semibold text-white mt-1">{money(amount)}</div>
