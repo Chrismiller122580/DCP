@@ -253,6 +253,7 @@ export default function AdminSettingsPage() {
                 <div className="text-lg text-cyan-100 font-medium">Names</div>
                 <button type="button" onClick={searchNames} disabled={searching} className="rounded-lg px-4 py-2 text-sm bg-cyan-500 text-white disabled:opacity-50">{searching ? 'Searching…' : 'Search'}</button>
               </div>
+              <div className="text-sm text-cyan-200/60">The bot prices every name here. On can be bought. Why not means there is no trust line, so it can be priced but not bought.</div>
               {catalog.length === 0 && <div className="text-sm text-cyan-200/60">Search checks the wallet and the last scan.</div>}
               <div>
                 {catalog.map(row => (
