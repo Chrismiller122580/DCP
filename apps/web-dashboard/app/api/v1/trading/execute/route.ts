@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { Client, Wallet } from 'xrpl';
 import { getTrading } from '@/lib/tradingStore';
-import { validate, rejectPayment, TRADING_WALLET, type SignRequest } from '@/lib/signer/rules';
+import { validate, rejectPayment, TRADING_WALLET, MIN_TRADE_XRP, MAX_TRADE_XRP, type SignRequest } from '@/lib/signer/rules';
+import { prisma } from '@/lib/prisma';
 import { decryptSeed, type KeyEnvelope } from '@/lib/signer/key';
 
 function isAdmin(request: Request) {
@@ -73,8 +74,42 @@ export async function POST(request: Request) {
   }
 }
 
+function num(value: unknown, fallback: number) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 export async function GET(request: Request) {
   if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const state = await getTrading('signer', { signingEnabled: false, keyAuthorized: false, mode: 'auto' });
-  return NextResponse.json({ signingEnabled: !!state.signingEnabled, keyAuthorized: !!state.keyAuthorized, mode: state.mode || 'auto' });
+  const limits = await getTrading('buy-limits', {});
+  let prefs: any = {};
+  try {
+    const user = await prisma.user.findUnique({
+      where: { email: 'Cortlandblackstone@gmail.com' },
+      include: { preferences: true },
+    });
+    prefs = user?.preferences || {};
+  } catch {}
+  return NextResponse.json({
+    signingEnabled: !!state.signingEnabled,
+    keyAuthorized: !!state.keyAuthorized,
+    mode: state.mode || 'auto',
+    minTradeXrp: MIN_TRADE_XRP,
+    maxTradeXrp: MAX_TRADE_XRP,
+    maxHoldings: num(limits?.maxHoldings, 3),
+    min24hMove: num(limits?.min24hMove, 0),
+    minVolumePace: num(limits?.minVolumePace, 1),
+    minPoolXrp: num(limits?.minPoolXrp, 5000),
+    maxDrawdownPct: num(limits?.maxDrawdownPct, 12),
+    maxSpreadPct: num(limits?.maxSpreadPct, 2.5),
+    cooldownHours: num(limits?.cooldownHours, 3),
+    goalXrp: num(prefs.goalXrp, 51),
+    riskLevel: num(prefs.riskLevel, 5),
+    sweepPct: num(prefs.sweepPct, 5),
+    floorXrp: num(prefs.floorXrp, 3000),
+    dailyLossLimitXrp: num(prefs.dailyLossLimitXrp, 8),
+    intervalMin: num(prefs.intervalMin, 15),
+    settingsUpdatedAt: prefs.updatedAt || limits?.at || null,
+  });
 }

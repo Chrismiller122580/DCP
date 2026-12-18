@@ -1,4 +1,6 @@
 export const TRADING_WALLET = 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71';
+export const MIN_TRADE_XRP = 25;
+export const MAX_TRADE_XRP = 75;
 export const STABLECOINS = new Set(['USDC', 'USDT', 'USD', 'CNY']);
 
 export type SignRequest = {
@@ -23,8 +25,8 @@ export function validate(req: SignRequest): { ok: true } | { ok: false; code: st
   }
 
   if (req.kind === 'entry') {
-    if (req.amountXrp != null && req.amountXrp < 25) return { ok: false, code: 'TRADE_TOO_SMALL' };
-    if (req.amountXrp != null && req.amountXrp > 75) return { ok: false, code: 'TRADE_TOO_LARGE' };
+    if (req.amountXrp != null && req.amountXrp < MIN_TRADE_XRP) return { ok: false, code: 'TRADE_TOO_SMALL' };
+    if (req.amountXrp != null && req.amountXrp > MAX_TRADE_XRP) return { ok: false, code: 'TRADE_TOO_LARGE' };
   }
 
   const entrySources = new Set(['desk_entry', 'panel_buy']);
