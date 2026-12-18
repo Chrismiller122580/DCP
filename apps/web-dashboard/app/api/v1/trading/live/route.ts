@@ -24,15 +24,17 @@ export async function GET(request: Request) {
         for (let i = 0; i < 20; i++) {
           const status = await getTrading('status', null);
           const reasons = await getTrading('scan-reasons', []);
+          const positions = await getTrading('positions', []);
           const stamp = JSON.stringify({
             as: status?.as_of,
             note: status?.note,
             action: status?.last_panel_action?.time,
             reasons,
+            positions,
           });
           if (stamp !== last) {
             last = stamp;
-            send('book', { status, reasons });
+            send('book', { status, reasons, positions });
           } else {
             send('ping', { t: Date.now() });
           }
