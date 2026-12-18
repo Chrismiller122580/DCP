@@ -411,7 +411,7 @@ export function TradingDeskPanel() {
           try { localStorage.setItem('dcp-sweep-seen', stamp); } catch {}
           notify('Sweep completed', sweep.lastAmount + ' XRP swept');
         }
-        if (!ledgerRef.current.on) setProceedsBalance(sweep.proceedsBalance ?? null);
+        if (sweep.sweptTotal != null) setProceedsBalance(Number(sweep.sweptTotal));
         setProceedsLast(sweep.lastAmount != null ? { amount: sweep.lastAmount, day: sweep.lastDay } : null);
       }
       const scan = await fetch('/api/v1/trading/scan', { headers: { authorization: 'Bearer ' + token } }).then(r => r.ok ? r.json() : null).catch(() => null);
@@ -437,7 +437,6 @@ export function TradingDeskPanel() {
     };
     const applyBalance = (account: string, drops: number, owners: number) => {
       const bal = drops / 1e6;
-      if (account === PROCEEDS) { setProceedsBalance(bal); return; }
       const reserve = reserves.base + reserves.inc * owners;
       const spendable = Math.max(0, bal - reserve);
       ledgerRef.current = { on: true, balance: bal, spendable, reserve };
@@ -1088,7 +1087,7 @@ export function TradingDeskPanel() {
             <div>
               <div>Sweep {sweepPct}% of excess over {floorXrp} XRP</div>
               <div className="mt-1 text-cyan-300">
-                Proceeds fund: <span className="text-cyan-100 font-medium">{proceedsBalance != null ? proceedsBalance.toFixed(2) + ' XRP' : '—'}</span>
+                Swept from trading: <span className="text-cyan-100 font-medium">{proceedsBalance != null ? proceedsBalance.toFixed(2) + ' XRP' : '—'}</span>
                 {proceedsLast?.amount != null && <span className="text-cyan-200/50"> · last {proceedsLast.amount} on {proceedsLast.day}</span>}
               </div>
             </div>
