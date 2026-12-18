@@ -1107,25 +1107,7 @@ export function TradingDeskPanel() {
           </div>
 
           <div className="text-base text-cyan-100 space-y-2">
-            <div>
-              <div>Sweep {sweepPct}% of excess over {floorXrp} XRP</div>
-              <div className="mt-1 space-y-1 text-sm text-cyan-100">
-                <div>Fund holds {proceedsBalance == null ? '—' : `${proceedsBalance.toFixed(2)} XRP`}.</div>
-                {sweptTotal != null && sweptTotal > 0 && <div>{sweptTotal.toFixed(2)} XRP has left the trading wallet.</div>}
-                {proceedsLast?.amount != null && <div className="text-cyan-200/70">Last sweep {proceedsLast.amount} XRP on {proceedsLast.day}.</div>}
-              </div>
-              {proceedsChoice === 'leave' && <div className="text-sm text-cyan-200 mt-2">Leaving it in the fund.</div>}
-              {proceedsChoice === 'rollback' && <div className="text-sm text-amber-200 mt-2">{rollbackNote || `Send ${Number(sweptTotal || 0).toFixed(2)} XRP from the fund back to the trading wallet in Xaman. The trading key cannot pull it.`}</div>}
-              {sweptTotal != null && sweptTotal > 0 && !proceedsChoice && (
-                <div className="flex flex-wrap gap-2 mt-2">
-                  <button type="button" onClick={() => chooseProceeds('leave')} className="rounded-lg px-3 py-2 text-sm bg-slate-700 text-cyan-100">Leave in the fund</button>
-                  <button type="button" onClick={() => chooseProceeds('rollback')} className="rounded-lg px-3 py-2 text-sm bg-cyan-400 text-slate-950">Send it back</button>
-                </div>
-              )}
-              {proceedsChoice && (
-                <button type="button" onClick={() => { setProceedsChoice(''); setRollbackNote(''); }} className="mt-2 text-sm text-cyan-300 underline">Change</button>
-              )}
-            </div>
+            <div>Sweep {sweepPct}% of excess over {floorXrp} XRP</div>
             <div className="flex items-center gap-2">
               <input type="range" min={0} max={100} value={sweepPct} disabled={controlsLocked} onChange={(e) => { const v = Number(e.target.value); setSweepPct(v); postControl('sweep_pct', v, { sweepPct: v }); saveToServer({ sweepPct: v }); sendPlayback({ sweepPct: v }); fetch('/api/v1/trading/sweep', { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + (localStorage.getItem('adminToken') || 'temp-admin-token') }, body: JSON.stringify({ pct: v }) }).catch(() => {}); }} className="flex-1 disabled:opacity-40" />
               <span className="w-10">{sweepPct}%</span>
