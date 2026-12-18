@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useRef, type ReactNode } from 'react';
+import { TradeBanner } from './TradeBanner';
 
 
 type ScanRow = { token?: string; passed?: boolean; reason?: string };
@@ -819,6 +820,7 @@ export function TradingDeskPanel() {
 
   return (
     <div className="rounded-3xl p-5 mb-4 sm:mb-8 bg-gradient-to-b from-cyan-950 via-teal-950 to-slate-950 border border-cyan-800/30 shadow-xl">
+      <TradeBanner txs={recentTx} />
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-2xl font-semibold text-white">Trading Desk</h2>
         <button onClick={enableNotifs} className="text-sm text-cyan-300 underline">
