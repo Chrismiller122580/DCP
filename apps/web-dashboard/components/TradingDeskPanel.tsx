@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useRef, type ReactNode } from 'react';
+import { CoinChart } from '@/components/CoinChart';
 import { TradeBanner } from './TradeBanner';
 import { subscribePhone } from '@/lib/phonePush';
 
@@ -140,6 +141,7 @@ export function TradingDeskPanel() {
   const [status, setStatus] = useState<any>(null);
   const [signLink, setSignLink] = useState<any>(null);
   const [preparing, setPreparing] = useState(false);
+  const [chart, setChart] = useState<any>(null);
   const [sweeping, setSweeping] = useState(false);
   const [showWallet, setShowWallet] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -927,11 +929,25 @@ export function TradingDeskPanel() {
               <div>Target {p.take_profit_price != null ? Number(p.take_profit_price).toPrecision(4) : '—'}</div>
             </div>
             {exitAt && <div className="text-xs text-cyan-200/70 mt-2">Sells by {exitAt} if it is still open</div>}
-            <button type="button" disabled={preparing} onClick={() => { setPreparing(true); postControl('sell', p.token, { token: p.token, side: 'sell' }).finally(() => setPreparing(false)); setBuyNote(`Sell ${p.token} sent to the bot.`); notify('Sell sent', p.token); }} className={btn + ' mt-3'}>Sell {p.token}</button>
+            <div className="flex flex-wrap gap-2 mt-3">
+              <button type="button" onClick={() => setChart(p)} className={btnSecondary}>Chart</button>
+              <button type="button" disabled={preparing} onClick={() => { setPreparing(true); postControl('sell', p.token, { token: p.token, side: 'sell' }).finally(() => setPreparing(false)); setBuyNote(`Sell ${p.token} sent to the bot.`); notify('Sell sent', p.token); }} className={btn}>Sell {p.token}</button>
+            </div>
           </div>
         );
       })}
 
+      {chart ? (
+        <CoinChart
+          token={String(chart.token || '')}
+          issuer={chart.issuer}
+          pnl={Number.isFinite(Number(chart.pnl)) ? Number(chart.pnl) : null}
+          entry={Number(chart.entry_price_xrp) > 0 ? Number(chart.entry_price_xrp) : null}
+          stop={Number(chart.stop_loss_price) > 0 ? Number(chart.stop_loss_price) : null}
+          target={Number(chart.take_profit_price) > 0 ? Number(chart.take_profit_price) : null}
+          onClose={() => setChart(null)}
+        />
+      ) : null}
       <div className="flex items-center justify-between mb-4 text-sm">
         <div className="flex items-center gap-2 text-cyan-200">
           <span className={`inline-block w-2 h-2 rounded-full ${ledgerLive ? 'bg-cyan-400 animate-pulse' : 'bg-cyan-700'}`} />
