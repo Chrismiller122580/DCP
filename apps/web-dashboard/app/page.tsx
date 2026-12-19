@@ -3,30 +3,12 @@ import Link from 'next/link';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
 
-const features = [
-  {
-    title: 'XRPL-first payments',
-    desc: '3–5 second settlement with destination tags, memos, and near-zero fees on the XRP Ledger.',
-    accent: 'teal',
-  },
-  {
-    title: 'Multi-chain ready',
-    desc: 'Accept XRP, BTC, ETH, SOL, USDC on Base, and DOGE from one merchant dashboard.',
-    accent: 'cyan',
-  },
-  {
-    title: 'Reliable webhooks',
-    desc: 'HMAC-signed delivery with retries, reconciliation, and real-time invoice status updates.',
-    accent: 'blue',
-  },
-  {
-    title: 'Non-custodial by default',
-    desc: 'Generate payment addresses and tags — you never hold customer funds. Built for US merchant compliance.',
-    accent: 'teal',
-  },
+const steps = [
+  { title: 'Your Xaman wallet', body: 'Create the wallet in Xaman and fund it with XRP. DCP never asks for the secret numbers.' },
+  { title: 'You sign every trade', body: 'A buy opens in Xaman. Nothing moves until you approve it on your phone.' },
+  { title: 'A service fee', body: 'A small percent of the XRP you spend is paid to the operator before the buy.' },
+  { title: 'Your own invite', body: 'You get a referral code. Share it. People who join with it are tied to you.' },
 ];
-
-const chains = ['XRPL', 'Bitcoin', 'Ethereum', 'Solana', 'Base', 'Dogecoin'];
 
 export default function HomePage() {
   return (
@@ -34,7 +16,6 @@ export default function HomePage() {
       <SiteHeader />
 
       <main className="flex-1">
-        {/* Hero */}
         <section className="relative overflow-hidden">
           <div className="absolute inset-0">
             <Image
@@ -49,86 +30,77 @@ export default function HomePage() {
 
           <div className="relative max-w-7xl mx-auto px-6 py-20 md:py-28">
             <div className="max-w-3xl">
-              <span className="dcp-badge mb-6 inline-block">Direct Connect Pay</span>
+              <span className="dcp-badge mb-6 inline-block">XRPL trading</span>
               <h1 className="text-4xl md:text-6xl font-semibold tracking-tight leading-[1.1]">
-                Crypto payments for merchants who want{' '}
-                <span className="text-dcp-teal">speed</span> and{' '}
-                <span className="text-dcp-cyan">control</span>
+                Trade from your own{' '}
+                <span className="text-dcp-teal">Xaman</span> wallet
               </h1>
               <p className="mt-6 text-lg text-zinc-300 max-w-2xl leading-relaxed">
-                DCP is an XRPL-first payment gateway with a branded dashboard, public API,
-                and mobile checkout — so you can accept crypto without giving up ownership of your stack.
+                DCP is a trading desk for the XRP Ledger. You keep the keys, you sign each order,
+                and a service fee is paid to the operator on every trade.
               </p>
               <div className="mt-10 flex flex-wrap gap-4">
                 <Link href="/trade" className="btn btn-primary text-base px-8 py-3">
-                  Trade with Xaman
-                </Link>
-                <Link href="/onboarding" className="btn btn-secondary text-base px-8 py-3">
-                  Start onboarding
+                  Open a desk
                 </Link>
                 <Link href="/login" className="btn btn-secondary text-base px-8 py-3">
-                  Sign in with API key
+                  Sign in
                 </Link>
               </div>
               <p className="mt-6 text-sm text-zinc-500">
-                Already integrated?{' '}
-                <Link href="/dashboard" className="text-dcp-teal hover:underline">
-                  Go to dashboard →
-                </Link>
+                New here? The setup walkthrough is on the desk. It takes a few minutes.
               </p>
             </div>
           </div>
         </section>
 
-        {/* Features */}
         <section id="features" className="max-w-7xl mx-auto px-6 py-16 md:py-20">
           <div className="text-center mb-12">
-            <h2 className="text-2xl md:text-3xl font-semibold">Built for real merchants</h2>
+            <h2 className="text-2xl md:text-3xl font-semibold">How it works</h2>
             <p className="text-zinc-400 mt-3 max-w-xl mx-auto">
-              Everything you need to create invoices, monitor payments, and wire webhooks into your existing systems.
+              No seed is stored here. The desk only prepares the fee and the order. Xaman signs both.
             </p>
           </div>
           <div className="grid md:grid-cols-2 gap-6">
-            {features.map((f) => (
-              <div key={f.title} className="card p-6">
-                <h3 className="text-lg font-semibold text-dcp-teal">{f.title}</h3>
-                <p className="text-zinc-400 mt-2 text-sm leading-relaxed">{f.desc}</p>
+            {steps.map((step, i) => (
+              <div key={step.title} className="card p-6">
+                <div className="text-dcp-teal text-sm font-semibold">{i + 1}</div>
+                <h3 className="text-lg font-semibold mt-2">{step.title}</h3>
+                <p className="text-zinc-400 mt-2 text-sm leading-relaxed">{step.body}</p>
               </div>
             ))}
           </div>
         </section>
 
-        {/* Chains */}
         <section id="chains" className="max-w-7xl mx-auto px-6 pb-16">
           <div className="dcp-hero p-8 md:p-10 relative">
             <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-8">
               <div>
-                <h2 className="text-2xl font-semibold">One platform, six chains</h2>
+                <h2 className="text-2xl font-semibold">Bring a referral code, or share yours</h2>
                 <p className="text-zinc-300 mt-2 max-w-lg">
-                  Start with XRPL testnet in minutes. Expand to additional networks as your volume grows.
+                  An invite link fills the code in for you. After you open a desk, you get a code of your own.
                 </p>
               </div>
-              <div className="flex flex-wrap gap-2">
-                {chains.map((c) => (
-                  <span key={c} className="dcp-badge dcp-badge-cyan">
-                    {c}
-                  </span>
-                ))}
-              </div>
+              <Link href="/trade" className="btn btn-primary text-base px-8 py-3">
+                Start the tutorial
+              </Link>
             </div>
           </div>
         </section>
 
-        {/* CTA */}
         <section className="border-t border-[rgba(78,205,196,0.15)] bg-zinc-950/50">
           <div className="max-w-7xl mx-auto px-6 py-16 text-center">
-            <h2 className="text-2xl font-semibold">Ready to connect?</h2>
+            <h2 className="text-2xl font-semibold">Already have a desk?</h2>
             <p className="text-zinc-400 mt-2 mb-8">
-              Onboarding takes about two minutes. You&apos;ll get an API key and access to the merchant dashboard.
+              Sign in with the email and the Xaman address you used.
             </p>
-            <Link href="/onboarding" className="btn btn-primary text-base px-10 py-3">
-              Create merchant account
+            <Link href="/login" className="btn btn-primary text-base px-10 py-3">
+              Sign in
             </Link>
+            <p className="mt-6 text-sm text-zinc-500">
+              Taking payments as a merchant?{' '}
+              <Link href="/onboarding" className="text-dcp-teal hover:underline">Create a merchant account</Link>
+            </p>
           </div>
         </section>
       </main>

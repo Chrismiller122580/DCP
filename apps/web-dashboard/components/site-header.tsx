@@ -53,7 +53,7 @@ export function SiteHeader() {
               <Link href="/login" className="text-dcp-teal hover:text-dcp-cyan transition-colors font-medium">
                 Sign in
               </Link>
-              <Link href="/onboarding" className="btn btn-primary text-sm py-2 px-4">
+              <Link href="/trade" className="btn btn-primary text-sm py-2 px-4">
                 Get started
               </Link>
             </>
