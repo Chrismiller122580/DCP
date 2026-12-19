@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { Client, Wallet } from 'xrpl';
 import { getTrading, setTrading } from '@/lib/tradingStore';
+import { loadSwitches } from '@/lib/trading/switches';
 import { validate, rejectPayment, TRADING_WALLET, MIN_TRADE_XRP, MAX_TRADE_XRP, type SignRequest } from '@/lib/signer/rules';
 import { prisma } from '@/lib/prisma';
 import { decryptSeed, type KeyEnvelope } from '@/lib/signer/key';
@@ -72,6 +73,10 @@ export async function POST(request: Request) {
   if (!tx || !ALLOWED.has(tx.TransactionType)) {
     return NextResponse.json({ ok: false, code: 'TX_TYPE_FORBIDDEN' }, { status: 400 });
   }
+  if (tx.TransactionType === 'OfferCreate') {
+    const switches = await loadSwitches();
+    if (!switches.bot) return NextResponse.json({ ok: false, code: 'BOT_TRADING_OFF' }, { status: 403 });
+  }
   const paysXrp = dropsToXrp(tx.TakerPays);
   const getsToken = tokenAmount(tx.TakerGets);
   if (paysXrp != null && getsToken) {
@@ -140,6 +145,7 @@ export async function GET(request: Request) {
     prefs = user?.preferences || {};
   } catch {}
   return NextResponse.json({
+    ...(await (async () => { const s = await loadSwitches(); return { botTrading: s.bot, appTrading: s.app }; })()),
     signingEnabled: !!state.signingEnabled,
     keyAuthorized: !!state.keyAuthorized,
     mode: state.mode || 'auto',

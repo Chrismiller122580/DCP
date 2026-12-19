@@ -129,6 +129,7 @@ export function TradingDeskPanel() {
   const [riskLevel, setRiskLevel] = useState(3);
   const [intervalMin, setIntervalMin] = useState(30);
   const [mode, setMode] = useState<'auto' | 'exits' | 'paused'>('auto');
+  const [switches, setSwitches] = useState({ bot: true, app: false });
   const [sweepPct, setSweepPct] = useState(50);
   const [floorXrp, setFloorXrp] = useState(1000);
   const [drawdownLift, setDrawdownLift] = useState(1000);
@@ -653,6 +654,28 @@ export function TradingDeskPanel() {
   }, [scanKey, rules.min24hMove, rules.minVolumePace, rules.maxSpreadPct, positions, lines]);
 
   useEffect(() => {
+    const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+    fetch('/api/v1/trading/switches', { headers: { authorization: 'Bearer ' + token } })
+      .then((r) => r.ok ? r.json() : null)
+      .then((d) => { if (d && typeof d.bot === 'boolean') setSwitches({ bot: d.bot, app: d.app === true }); })
+      .catch(() => {});
+  }, []);
+
+  const setSwitch = async (key: 'bot' | 'app', value: boolean) => {
+    const next = { ...switches, [key]: value };
+    setSwitches(next);
+    const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+    const res = await fetch('/api/v1/trading/switches', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
+      body: JSON.stringify({ [key]: value }),
+    });
+    const data = await res.json().catch(() => null);
+    if (data && typeof data.bot === 'boolean') setSwitches({ bot: data.bot, app: data.app === true });
+    notify(key === 'bot' ? 'Bot trading' : 'App trading', value ? 'On' : 'Off');
+  };
+
+  useEffect(() => {
     fetch('/api/v1/trading/xrp-usd').then(r => r.json()).then(d => {
       const n = Number(d?.usd);
       if (n > 0) setXrpUsd(n);
@@ -972,10 +995,14 @@ export function TradingDeskPanel() {
         <div className="mb-3 text-sm text-emerald-300">Desk and bot are using the same rules.</div>
       )}
       <div className="flex flex-wrap gap-2 mb-3">
-        <button onClick={() => { setMode('auto'); postControl('mode', 'auto'); sendPlayback({ mode: 'auto' }); notify('Mode changed', 'Auto trading enabled'); }} className={mode==='auto'?btn:btnSecondary} disabled={pausedByRisk}>Auto</button>
+        <button type="button" onClick={() => setSwitch('bot', !switches.bot)} className={switches.bot ? btn : btnSecondary}>Bot {switches.bot ? 'on' : 'off'}</button>
+        <button type="button" onClick={() => setSwitch('app', !switches.app)} className={switches.app ? btn : btnSecondary}>App {switches.app ? 'on' : 'off'}</button>
+      </div>
+      <div className="flex flex-wrap gap-2 mb-3">
+        <button onClick={() => { setMode('auto'); postControl('mode', 'auto'); sendPlayback({ mode: 'auto' }); notify('Mode changed', 'Auto trading enabled'); }} className={mode==='auto'?btn:btnSecondary} disabled={pausedByRisk || !switches.app}>Auto</button>
         <button onClick={() => { setMode('exits'); postControl('mode', 'exits'); sendPlayback({ mode: 'exits' }); notify('Mode changed', 'Exits only'); }} className={mode==='exits'?btn:btnSecondary}>Exits</button>
         <button onClick={() => { setMode('paused'); postControl('mode', 'paused'); sendPlayback({ mode: 'paused' }); notify('Mode changed', 'Trading paused'); }} className={mode==='paused'?btn:btnSecondary}>Pause</button>
-        <button onClick={() => queueBuy()} disabled={preparing || pausedByRisk} className={btn}>Buy</button>
+        <button onClick={() => queueBuy()} disabled={preparing || pausedByRisk || !switches.app} className={btn}>Buy</button>
         <button onClick={() => { setPreparing(true); postControl('prepare', 'sell').finally(()=>setPreparing(false)); notify('Sell prepared', 'Sign in Xaman'); }} disabled={preparing} className={btn}>Sell</button>
       </div>
       <div className="flex gap-2 mb-3">
@@ -1012,7 +1039,7 @@ export function TradingDeskPanel() {
                 {!best.pass && fix && (
                   <button type="button" onClick={() => setRule(fix.key, fix.value)} className={btn}>{fix.label}</button>
                 )}
-                <button type="button" disabled={preparing} onClick={() => queueBuy(best.token)} className={btn}>Buy {best.token}</button>
+                <button type="button" disabled={preparing || !switches.app} onClick={() => queueBuy(best.token)} className={btn}>Buy {best.token}</button>
               </div>
             )}
             {(() => {

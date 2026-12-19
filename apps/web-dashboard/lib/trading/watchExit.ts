@@ -1,5 +1,6 @@
 import { getTrading, setTrading } from '@/lib/tradingStore';
 import { submitOffer } from '@/lib/signer/submit';
+import { loadSwitches } from '@/lib/trading/switches';
 
 type Position = {
   token?: string;
@@ -59,6 +60,8 @@ function ownedTokens(token: string, buys: BuyRow[], exits: ExitRow[], entry: num
 }
 
 export async function watchExits() {
+  const switches = await loadSwitches();
+  if (!switches.app) return [{ action: 'App trading is off.' }];
   const positions = await getTrading('positions', []);
   const open = (Array.isArray(positions) ? positions : []).filter((p: Position) => Number(p?.amount) > 0 && p?.status !== 'closed');
   const log = await getTrading('app-exits', { recent: [] });
