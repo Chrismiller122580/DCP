@@ -37,22 +37,52 @@ function tokensOf(amount: number) {
   return amount.toFixed(6).replace(/\.?0+$/, '');
 }
 
+type BuyRow = { token?: string; ok?: boolean; tokens?: string | number; xrp?: number };
+type ExitRow = { token?: string; ok?: boolean; tokens?: string | number; at?: string };
+
+function ownedTokens(token: string, buys: BuyRow[], exits: ExitRow[], entry: number) {
+  const name = token.toUpperCase();
+  let bought = 0;
+  for (const row of buys) {
+    if (!row.ok || String(row.token || '').toUpperCase() !== name) continue;
+    const recorded = Number(row.tokens);
+    if (recorded > 0) bought += recorded;
+    else if (Number(row.xrp) > 0 && entry > 0) bought += Number(row.xrp) / entry;
+  }
+  let sold = 0;
+  for (const row of exits) {
+    if (!row.ok || String(row.token || '').toUpperCase() !== name) continue;
+    const recorded = Number(row.tokens);
+    if (recorded > 0) sold += recorded;
+  }
+  return Math.max(0, bought - sold);
+}
+
 export async function watchExits() {
   const positions = await getTrading('positions', []);
   const open = (Array.isArray(positions) ? positions : []).filter((p: Position) => Number(p?.amount) > 0 && p?.status !== 'closed');
   const log = await getTrading('app-exits', { recent: [] });
-  const recent = Array.isArray(log?.recent) ? log.recent : [];
+  const recent: ExitRow[] = Array.isArray(log?.recent) ? log.recent : [];
+  const buysLog = await getTrading('app-trades', { recent: [] });
+  const buys: BuyRow[] = Array.isArray(buysLog?.recent) ? buysLog.recent : [];
   const out: { token?: string; bid: number | null; action: string }[] = [];
+  const ready: { position: Position; token: string; amount: number; bid: number; why: string; profit: number }[] = [];
 
   for (const position of open as Position[]) {
     const token = String(position.token || '');
-    const amount = Number(position.amount);
-    if (!token || !position.currency || !position.issuer || !(amount > 0)) {
+    const walletAmount = Number(position.amount);
+    if (!token || !position.currency || !position.issuer || !(walletAmount > 0)) {
       out.push({ token, bid: null, action: 'missing position details' });
       continue;
     }
-    const bid = await bestBid(position.currency, position.issuer);
     const entry = Number(position.entry_price_xrp);
+    const mine = ownedTokens(token, buys, recent, entry);
+    if (!(mine > 0)) {
+      out.push({ token, bid: null, action: 'bot pick, left alone' });
+      continue;
+    }
+    const amount = Math.min(walletAmount, mine);
+    const bid = await bestBid(position.currency, position.issuer);
     const trigger = Number(position.breakeven_trigger_price);
     const armed = position.breakeven_active === true || (!!bid && Number.isFinite(trigger) && bid >= trigger);
     const stop = armed && Number.isFinite(entry) ? entry : Number(position.stop_loss_price);
@@ -67,7 +97,7 @@ export async function watchExits() {
       continue;
     }
     const now = Date.now();
-    if (recent.some((r: { token?: string; at?: string }) => r.token === token && r.at && now - new Date(r.at).getTime() < 120000)) {
+    if (recent.some((r) => r.token === token && r.at && now - new Date(r.at).getTime() < 120000)) {
       out.push({ token, bid, action: 'cooling down' });
       continue;
     }
@@ -75,28 +105,39 @@ export async function watchExits() {
       out.push({ token, bid, action: `${why}, but there is no bid` });
       continue;
     }
-    const slip = why === 'take profit' ? 0.985 : 0.97;
-    const xrp = bid * amount * slip;
+    const profit = Number.isFinite(entry) && entry > 0 ? (bid - entry) * amount : bid * amount;
+    ready.push({ position, token, amount, bid, why, profit });
+  }
+
+  ready.sort((a, b) => b.profit - a.profit);
+  const pick = ready[0];
+  for (const row of ready.slice(1)) {
+    out.push({ token: row.token, bid: row.bid, action: `ready, but ${pick?.token} is more profitable` });
+  }
+  if (pick) {
+    const slip = pick.why === 'take profit' ? 0.985 : 0.97;
+    const xrp = pick.bid * pick.amount * slip;
     const submit = await submitOffer({
-      token,
-      currency: position.currency,
-      issuer: position.issuer,
+      token: pick.token,
+      currency: pick.position.currency || '',
+      issuer: pick.position.issuer || '',
       xrp,
-      tokens: tokensOf(amount),
+      tokens: tokensOf(pick.amount),
       mode: 'auto',
       source: 'desk_exit_rule',
       side: 'sell',
     });
     const row = {
-      token,
+      token: pick.token,
+      tokens: tokensOf(pick.amount),
       at: new Date().toISOString(),
-      why,
+      why: pick.why,
       ok: !!submit.ok,
       hash: 'hash' in submit ? submit.hash : undefined,
       result: ('result' in submit && submit.result) || ('code' in submit && submit.code) || ('error' in submit && submit.error) || 'unknown',
     };
     recent.unshift(row);
-    out.push({ token, bid, action: submit.ok ? `sold on ${why}` : `${why} failed: ${row.result}` });
+    out.unshift({ token: pick.token, bid: pick.bid, action: submit.ok ? `sold on ${pick.why}` : `${pick.why} failed: ${row.result}` });
   }
 
   await setTrading('app-exits', { recent: recent.slice(0, 30), at: new Date().toISOString() });
