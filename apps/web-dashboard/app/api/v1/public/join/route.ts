@@ -17,11 +17,19 @@ export async function POST(request: Request) {
   const email = String(body.email || '').trim().toLowerCase();
   const wallet = String(body.wallet || '').trim();
   const referredBy = String(body.referredBy || '').trim().toUpperCase();
-  if (name.length < 2) return NextResponse.json({ error: 'Enter your name.' }, { status: 400 });
+  const loggingIn = body.login === true;
+  if (!loggingIn && name.length < 2) return NextResponse.json({ error: 'Enter your name.' }, { status: 400 });
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return NextResponse.json({ error: 'Enter a valid email.' }, { status: 400 });
   if (!validWallet(wallet)) return NextResponse.json({ error: 'Enter the r-address from Xaman.' }, { status: 400 });
 
   const desk = await loadDesk();
+  if (loggingIn) {
+    const existing = desk.members.find((m) => m.wallet === wallet && m.email === email);
+    if (!existing) return NextResponse.json({ error: 'No desk for that email and wallet. Open one first.' }, { status: 404 });
+    existing.token = token();
+    await saveDesk(desk);
+    return NextResponse.json({ member: { ...publicMember(existing), token: existing.token }, service: publicService(desk), returning: true });
+  }
   const known = new Set([desk.adminCode.toUpperCase(), ...desk.members.map((m) => m.code.toUpperCase())]);
   const existing = desk.members.find((m) => m.wallet === wallet || m.email === email);
   if (existing) {
