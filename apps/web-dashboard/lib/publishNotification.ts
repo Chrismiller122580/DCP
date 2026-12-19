@@ -1,4 +1,4 @@
-import webpush from 'web-push';
+import { setVapidDetails, sendNotification } from 'web-push';
 import { getTrading, setTrading } from '@/lib/tradingStore';
 
 export type PushSub = { endpoint: string; keys: { p256dh: string; auth: string } };
@@ -7,7 +7,7 @@ function configured() {
   const pub = process.env.VAPID_PUBLIC_KEY || '';
   const priv = process.env.VAPID_PRIVATE_KEY || '';
   if (!pub || !priv) return false;
-  webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:chrismiller122580@gmail.com', pub, priv);
+  setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:chrismiller122580@gmail.com', pub, priv);
   return true;
 }
 
@@ -43,7 +43,7 @@ export async function publishNotification(title: string, body: string, skipEndpo
       continue;
     }
     try {
-      await webpush.sendNotification(sub, JSON.stringify({ title, body, url: '/admin' }), { TTL: 120 });
+      await sendNotification(sub, JSON.stringify({ title, body, url: '/admin' }), { TTL: 120 });
       pushed += 1;
       keep.push(sub);
     } catch (err: unknown) {
