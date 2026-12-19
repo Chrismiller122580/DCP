@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { Client, Wallet } from 'xrpl';
-import { getTrading } from '@/lib/tradingStore';
+import { getTrading, setTrading } from '@/lib/tradingStore';
 import { validate, rejectPayment, TRADING_WALLET, MIN_TRADE_XRP, MAX_TRADE_XRP, type SignRequest } from '@/lib/signer/rules';
 import { prisma } from '@/lib/prisma';
 import { decryptSeed, type KeyEnvelope } from '@/lib/signer/key';
@@ -10,6 +10,36 @@ function isAdmin(request: Request) {
   const adminKey = request.headers.get('x-admin-key');
   const serverKey = process.env.ADMIN_API_KEY || process.env.NEXT_PUBLIC_ADMIN_API_KEY;
   return auth === 'Bearer temp-admin-token' || (serverKey && adminKey === serverKey);
+}
+
+
+function dropsToXrp(field: unknown): number | null {
+  return typeof field === 'string' && /^[0-9]+$/.test(field) ? Number(field) / 1_000_000 : null;
+}
+
+function tokenAmount(field: unknown): { currency: string; issuer: string; value: number } | null {
+  if (!field || typeof field !== 'object' || !('value' in field)) return null;
+  const row = field as { currency?: string; issuer?: string; value?: string };
+  const value = Number(row.value);
+  if (!row.currency || !row.issuer || !(value > 0)) return null;
+  return { currency: row.currency, issuer: row.issuer, value };
+}
+
+async function bestBid(currency: string, issuer: string): Promise<number | null> {
+  const res = await fetch('https://xrplcluster.com', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      method: 'book_offers',
+      params: [{ taker_gets: { currency: 'XRP' }, taker_pays: { currency, issuer }, limit: 1 }],
+    }),
+  });
+  const data = await res.json();
+  const offer = data?.result?.offers?.[0];
+  const xrp = typeof offer?.TakerGets === 'string' ? Number(offer.TakerGets) / 1_000_000 : null;
+  const tokens = offer?.TakerPays?.value != null ? Number(offer.TakerPays.value) : null;
+  if (!xrp || !tokens) return null;
+  return xrp / tokens;
 }
 
 const ALLOWED = new Set(['OfferCreate', 'TrustSet']);
@@ -41,6 +71,24 @@ export async function POST(request: Request) {
   const tx = body.tx;
   if (!tx || !ALLOWED.has(tx.TransactionType)) {
     return NextResponse.json({ ok: false, code: 'TX_TYPE_FORBIDDEN' }, { status: 400 });
+  }
+  const paysXrp = dropsToXrp(tx.TakerPays);
+  const getsToken = tokenAmount(tx.TakerGets);
+  if (paysXrp != null && getsToken) {
+    const bid = await bestBid(getsToken.currency, getsToken.issuer);
+    const limit = paysXrp / getsToken.value;
+    if (!bid || limit > bid * 1.02) {
+      const code = bid ? 'PRICE_ABOVE_BOOK' : 'NO_BID';
+      await setTrading('signer-rejects', {
+        at: new Date().toISOString(),
+        code,
+        token: body.token || null,
+        limit,
+        bid,
+        xrp: paysXrp,
+      });
+      return NextResponse.json({ ok: false, code, bid, limit, xrp: paysXrp }, { status: 400 });
+    }
   }
   if (tx.Account && tx.Account !== TRADING_WALLET) {
     return NextResponse.json({ ok: false, code: 'ACCOUNT_MISMATCH' }, { status: 400 });
