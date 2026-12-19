@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useRef, type ReactNode } from 'react';
 import { TradeBanner } from './TradeBanner';
+import { subscribePhone } from '@/lib/phonePush';
 
 
 type ScanRow = { token?: string; passed?: boolean; reason?: string };
@@ -236,6 +237,7 @@ export function TradingDeskPanel() {
   };
 
   const lastNotif = useRef<string>('');
+  const pushEndpoint = useRef<string>('');
   const riskSync = useRef('');
   const notify = (title: string, body: string) => {
     const key = title + '|' + body;
@@ -253,6 +255,12 @@ export function TradingDeskPanel() {
       lastNotif.current = key;
     }
     playChime();
+    const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+    fetch('/api/v1/notifications', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
+      body: JSON.stringify({ title, body, endpoint: pushEndpoint.current || undefined }),
+    }).catch(() => {});
     if (notifEnabled && 'Notification' in window && Notification.permission === 'granted') {
       new Notification(title, { body, icon: '/brand/cropped-dcp-icon-192x192.png' });
     }
@@ -297,13 +305,15 @@ export function TradingDeskPanel() {
 
   const enableNotifs = async () => {
     if (!('Notification' in window)) return;
-    const perm = await Notification.requestPermission();
-    const enabled = perm === 'granted';
+    const phone = await subscribePhone();
+    const enabled = phone.ok || Notification.permission === 'granted';
+    if (phone.ok) pushEndpoint.current = phone.endpoint;
     setNotifEnabled(enabled);
     const p = { ...loadPrefs(), notificationsEnabled: enabled };
     savePrefs(p);
     saveToServer({ notificationsEnabled: enabled });
-    if (enabled) notify('DCP Trading Desk', 'Notifications enabled');
+    if (enabled) notify('DCP Trading Desk', phone.ok ? 'This phone will get alerts' : 'Notifications enabled');
+    else setBuyNote(phone.reason || 'Notifications were blocked');
   };
 
   useEffect(() => {

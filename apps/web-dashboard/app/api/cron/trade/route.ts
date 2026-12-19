@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { runAuto } from '@/lib/trading/autoTrade';
 import { watchExits } from '@/lib/trading/watchExit';
+import { publishNotification } from '@/lib/publishNotification';
 
 export async function GET(request: Request) {
   const auth = request.headers.get('authorization');
@@ -16,6 +17,14 @@ export async function GET(request: Request) {
   }
   try {
     const result = await runAuto();
+    for (const row of exits) {
+      if (String(row.action || '').startsWith('sold')) {
+        await publishNotification('Sold', `${row.token || 'Token'} · ${row.action}`);
+      }
+    }
+    if (result.bought && result.trade) {
+      await publishNotification('Bought', `${result.trade.token} · ${result.trade.xrp} XRP`);
+    }
     return NextResponse.json({
       ok: true,
       exits,
