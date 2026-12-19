@@ -60,7 +60,10 @@ export default function HomePage() {
                 and mobile checkout — so you can accept crypto without giving up ownership of your stack.
               </p>
               <div className="mt-10 flex flex-wrap gap-4">
-                <Link href="/onboarding" className="btn btn-primary text-base px-8 py-3">
+                <Link href="/trade" className="btn btn-primary text-base px-8 py-3">
+                  Trade with Xaman
+                </Link>
+                <Link href="/onboarding" className="btn btn-secondary text-base px-8 py-3">
                   Start onboarding
                 </Link>
                 <Link href="/login" className="btn btn-secondary text-base px-8 py-3">

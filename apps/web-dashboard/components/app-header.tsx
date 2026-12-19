@@ -77,6 +77,7 @@ export function AppHeader({ subtitle = 'MERCHANT DASHBOARD', active = 'dashboard
         { href: '/admin', label: 'Desk' },
         { href: '/admin/settings', label: 'Settings' },
         { href: '/admin/users', label: 'Users' },
+        { href: '/admin/members', label: 'Members' },
         { href: '/admin/data', label: 'Data' },
         { href: '/admin/profile', label: 'Profile' },
     { href: '/admin/notifications', label: 'Notifications' },

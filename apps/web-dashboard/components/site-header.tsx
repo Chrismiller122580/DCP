@@ -35,6 +35,9 @@ export function SiteHeader() {
         </Link>
 
         <nav className="flex items-center gap-3 text-sm">
+          <Link href="/trade" className="text-zinc-300 hover:text-dcp-teal transition-colors font-medium">
+            Trade
+          </Link>
           <a href="#features" className="hidden md:inline text-zinc-400 hover:text-dcp-teal transition-colors">
             Features
           </a>
