@@ -157,6 +157,7 @@ export function TradingDeskPanel() {
   const [agreement, setAgreement] = useState<any>(null);
   const [expirySec, setExpirySec] = useState<number | null>(null);
   const [notifEnabled, setNotifEnabled] = useState(false);
+  const [notifNote, setNotifNote] = useState('');
   const [goalLocked, setGoalLocked] = useState(false);
   const [riskLocked, setRiskLocked] = useState(false);
   const [controlsLocked, setControlsLocked] = useState(false);
@@ -304,16 +305,23 @@ export function TradingDeskPanel() {
   };
 
   const enableNotifs = async () => {
-    if (!('Notification' in window)) return;
-    const phone = await subscribePhone();
-    const enabled = phone.ok || Notification.permission === 'granted';
-    if (phone.ok) pushEndpoint.current = phone.endpoint;
-    setNotifEnabled(enabled);
-    const p = { ...loadPrefs(), notificationsEnabled: enabled };
-    savePrefs(p);
-    saveToServer({ notificationsEnabled: enabled });
-    if (enabled) notify('DCP Trading Desk', phone.ok ? 'This phone will get alerts' : 'Notifications enabled');
-    else setBuyNote(phone.reason || 'Notifications were blocked');
+    if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+      setNotifNote('This browser cannot send phone alerts.');
+      return;
+    }
+    setNotifNote('Registering this phone…');
+    try {
+      const phone = await subscribePhone();
+      if (phone.ok) pushEndpoint.current = phone.endpoint;
+      const enabled = phone.ok || Notification.permission === 'granted';
+      setNotifEnabled(enabled);
+      const p = { ...loadPrefs(), notificationsEnabled: enabled };
+      savePrefs(p);
+      saveToServer({ notificationsEnabled: enabled });
+      setNotifNote(phone.ok ? 'This phone will get alerts.' : (phone.reason || 'Notifications were blocked.'));
+    } catch (err) {
+      setNotifNote(err instanceof Error ? err.message : 'Could not register this phone.');
+    }
   };
 
   useEffect(() => {
@@ -833,10 +841,11 @@ export function TradingDeskPanel() {
       <TradeBanner txs={recentTx} />
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-2xl font-semibold text-white">Trading Desk</h2>
-        <button onClick={enableNotifs} className="text-sm text-cyan-300 underline">
-          {notifEnabled ? 'Notifications on' : 'Enable notifications'}
+        <button type="button" onClick={enableNotifs} className="rounded-lg px-3 py-2 text-sm font-medium bg-cyan-500 text-white">
+          {notifEnabled ? 'Phone alerts on' : 'Turn on phone alerts'}
         </button>
       </div>
+      {notifNote && <div className="text-sm text-cyan-100 mb-3">{notifNote}</div>}
       
       <div className="flex items-center gap-2 mb-4 text-base flex-wrap">
         <span className="text-cyan-300/70 whitespace-nowrap">Wallet</span>
