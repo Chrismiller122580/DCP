@@ -1,6 +1,7 @@
 import { getTrading, setTrading } from '@/lib/tradingStore';
 import { submitOffer } from '@/lib/signer/submit';
 import { quoteUniverse, type LiveQuote } from '@/lib/trading/liveBook';
+import { loadSwitches } from '@/lib/trading/switches';
 
 const STABLES = new Set(['USDC', 'USDT', 'USD', 'CNY']);
 const SIZE = [0, 25, 35, 45, 60, 75];
@@ -92,6 +93,9 @@ export async function runAuto(opts: { token?: string; dry?: boolean } = {}) {
   };
 
   if (opts.dry) return view;
+  const switches = await loadSwitches();
+  if (!switches.app) return { ...view, reason: 'App trading is off.' };
+
 
   if (!checks.botFresh) return { ...view, reason: 'Bot scan is stale. No buy until it checks in.' };
   if (!checks.rulesMatch) return { ...view, reason: `Desk and bot disagree. ${differ[0]}` };
