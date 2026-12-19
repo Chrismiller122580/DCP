@@ -136,6 +136,7 @@ export async function runAuto(opts: { token?: string; dry?: boolean } = {}) {
     token: wanted.token,
     at: new Date().toISOString(),
     xrp,
+    tokens,
     ok: !!submit.ok,
     hash: 'hash' in submit ? submit.hash : undefined,
     result: ('result' in submit && submit.result) || ('code' in submit && submit.code) || ('error' in submit && submit.error) || 'unknown',
