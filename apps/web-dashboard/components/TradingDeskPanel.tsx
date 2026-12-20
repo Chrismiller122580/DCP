@@ -242,7 +242,7 @@ export function TradingDeskPanel() {
 
   const lastNotif = useRef<string>('');
   const pushEndpoint = useRef<string>('');
-  const riskSync = useRef('');
+  const applyPositionsRef = useRef<(next: any[]) => void>(() => {});
   const notify = (title: string, body: string) => {
     const key = title + '|' + body;
     if (lastNotif.current === key) return;
@@ -384,7 +384,6 @@ export function TradingDeskPanel() {
       body: JSON.stringify({ id: suggestion.id, decision }),
     });
     if (decision === 'accepted' && !controlsLocked) {
-      if (suggestion.mode) { setMode(suggestion.mode); postControl('mode', suggestion.mode); }
       if (suggestion.riskLevel) { setRiskLevel(suggestion.riskLevel); postControl('risk_level', suggestion.riskLevel); saveToServer({ riskLevel: suggestion.riskLevel }); }
       if (suggestion.intervalMin) { setIntervalMin(suggestion.intervalMin); postControl('interval_min', suggestion.intervalMin); saveToServer({ intervalMin: suggestion.intervalMin }); }
     }
@@ -415,7 +414,7 @@ export function TradingDeskPanel() {
       } else if (link?.url) setSignLink(link);
 
       const pos = await fetch('/api/v1/trading/positions').then(r => r.json()).catch(() => null);
-      if (Array.isArray(pos)) setPositions(pos);
+      if (Array.isArray(pos)) applyPositionsRef.current(pos);
       const ln = await fetch('/api/v1/trading/lines').then(r => r.json()).catch(() => []);
       if (Array.isArray(ln) && !ledgerRef.current.on) setLines(ln);
 
@@ -496,9 +495,9 @@ export function TradingDeskPanel() {
         if (msg.type === 'transaction' && ws?.readyState === WebSocket.OPEN) ask(ws);
       };
       ws.onclose = () => {
-        setLedgerLive(false);
         ledgerRef.current = { ...ledgerRef.current, on: false };
         if (!closed) timer = setTimeout(open, 2000);
+        if (!closed) setTimeout(() => { if (!ledgerRef.current.on) setLedgerLive(false); }, 8000);
       };
       ws.onerror = () => ws?.close();
     };
@@ -525,8 +524,8 @@ export function TradingDeskPanel() {
             return { ...data.status, balance: live.balance, spendable: live.spendable, reserve_xrp: live.reserve, total_wallet_value_xrp: live.balance, total_xrp_balance: live.balance, xrp_balance: live.balance, spendable_xrp: live.spendable };
           });
         }
-        if (Array.isArray(data.reasons)) setScanReasons(data.reasons);
-        if (Array.isArray(data.positions)) setPositions(data.positions);
+        if (Array.isArray(data.reasons) && data.reasons.length) setScanReasons(data.reasons);
+        if (Array.isArray(data.positions)) applyPositionsRef.current(data.positions);
       });
       const again = (wait: number) => { es?.close(); if (!closed) timer = setTimeout(open, wait); };
       es.addEventListener('end', () => again(300));
@@ -597,21 +596,6 @@ export function TradingDeskPanel() {
     }
   };
 
-  const lockSig = status?.locks?.risk ? `${status.locks.risk.locked}:${status.locks.risk.value?.risk_level}` : '';
-  const statusRisk = status?.risk_level;
-  useEffect(() => {
-    if (!prefsLoaded || !status) return;
-    const key = `${riskLevel}|${lockSig}|${statusRisk}`;
-    if (riskSync.current === key) return;
-    riskSync.current = key;
-    const lockedLevel = Number(status?.locks?.risk?.value?.risk_level);
-    const locked = !!status?.locks?.risk?.locked;
-    const mismatch = (locked && lockedLevel !== riskLevel) || (statusRisk != null && Number(statusRisk) !== riskLevel);
-    if (!mismatch) return;
-    postControl('unlock_risk', { locked: false });
-    postControl('risk_level', riskLevel);
-    sendPlayback({ riskLevel, riskLocked: false, riskAuthority: 'desk' });
-  }, [prefsLoaded, riskLevel, lockSig, statusRisk]);
 
 
   const scanKey = scanReasons.map((r: any) => `${r.token}:${String(r.reason || '').slice(0, 48)}`).join('|');
@@ -834,7 +818,6 @@ export function TradingDeskPanel() {
     }
   };
 
-  const modeLabel = mode === 'auto' ? 'Auto' : mode === 'exits' ? 'Exits only' : 'Paused';
   const heldNames = new Set<string>();
   for (const row of positions) {
     if (Math.abs(Number(row?.amount)) > 0) heldNames.add(String(row.token || '').toUpperCase());
@@ -861,11 +844,29 @@ export function TradingDeskPanel() {
     return !(Number.isFinite(confirmed) && confirmed === Number(riskLevel));
   });
 
+  applyPositionsRef.current = (next) => {
+    if (!Array.isArray(next) || next.length === 0) return;
+    setPositions((prev) => {
+      const incoming = new Map(next.map((row) => [String(row?.token || '').toUpperCase(), row]));
+      const lineBal = new Map(lines.map((row) => [String(row?.token || '').toUpperCase(), Math.abs(Number(row?.amount))]));
+      const kept = prev.filter((row) => {
+        const name = String(row?.token || '').toUpperCase();
+        if (!name || incoming.has(name)) return false;
+        if (lineBal.size > 0 && (!lineBal.has(name) || (lineBal.get(name) || 0) <= 0)) return false;
+        return next.length < prev.length;
+      });
+      return [...incoming.values(), ...kept].sort((a, b) => String(a?.token || '').localeCompare(String(b?.token || '')));
+    });
+  };
+
   return (
     <div className="rounded-3xl p-5 mb-4 sm:mb-8 bg-gradient-to-b from-cyan-950 via-teal-950 to-slate-950 border border-cyan-800/30 shadow-xl">
       <TradeBanner txs={recentTx} />
       <div className="flex items-center justify-between mb-3">
-        <h2 className="text-2xl font-semibold text-white">Trading Desk</h2>
+        <div>
+          <h2 className="text-2xl font-semibold text-white">Trading Desk</h2>
+          <div className="text-xs text-cyan-200/80">More XRP. Buys must pass the desk. A loss is not sold unless the stop is hit.</div>
+        </div>
         <button type="button" onClick={enableNotifs} className="rounded-lg px-3 py-2 text-sm font-medium bg-cyan-500 text-white">
           {notifEnabled ? 'Phone alerts on' : 'Turn on phone alerts'}
         </button>
@@ -931,7 +932,7 @@ export function TradingDeskPanel() {
               <div>Stop {p.stop_loss_price != null ? Number(p.stop_loss_price).toPrecision(4) : '—'}</div>
               <div>Target {p.take_profit_price != null ? Number(p.take_profit_price).toPrecision(4) : '—'}</div>
             </div>
-            {exitAt && <div className="text-xs text-cyan-200/70 mt-2">Sells by {exitAt} if it is still open</div>}
+            {exitAt && <div className="text-xs text-cyan-200/70 mt-2">Timer {exitAt}. A loss is held unless the stop is hit.</div>}
             <div className="flex flex-wrap gap-2 mt-3">
               <button type="button" onClick={() => setChart(p)} className={btnSecondary}>Chart</button>
               <button type="button" disabled={preparing} onClick={() => { setPreparing(true); postControl('sell', p.token, { token: p.token, side: 'sell' }).finally(() => setPreparing(false)); setBuyNote(`Sell ${p.token} sent to the bot.`); notify('Sell sent', p.token); }} className={btn}>Sell {p.token}</button>
@@ -954,7 +955,7 @@ export function TradingDeskPanel() {
       <div className="flex items-center justify-between mb-4 text-sm">
         <div className="flex items-center gap-2 text-cyan-200">
           <span className={`inline-block w-2 h-2 rounded-full ${ledgerLive ? 'bg-cyan-400 animate-pulse' : 'bg-cyan-700'}`} />
-          <span>{modeLabel}{pausedByRisk ? ' · daily loss pause' : ''} · {ledgerLive ? 'Ledger live' : 'Connecting…'}</span>
+          <span>{switches.bot ? 'Bot on' : 'Bot off'} · {switches.app ? 'App on' : 'App off'}{pausedByRisk ? ' · daily loss pause' : ''} · {ledgerLive ? 'Ledger live' : 'Connecting…'}</span>
         </div>
         <button type="button" onClick={() => setShowUsd(v => !v)} className="text-cyan-300" aria-label={showUsd ? 'Show amounts in XRP' : 'Show amounts in USD'}>{showUsd ? 'USD' : 'XRP'}</button>
       </div>
