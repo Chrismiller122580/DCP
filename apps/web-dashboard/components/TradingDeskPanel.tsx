@@ -16,13 +16,24 @@ function grab(re: RegExp, text: string): number | null {
 
 function scoreToken(row: ScanRow, rules: ScoreRules) {
   const reason = row.reason || '';
-  const move24 = grab(/24h move\s+([+-]?[0-9.]+)%/i, reason) ?? grab(/24h\s+([+-]?[0-9.]+)%/i, reason);
+  const raw = row as ScanRow & Record<string, unknown>;
+  const given = (keys: string[]) => {
+    for (const key of keys) {
+      const n = Number(raw[key]);
+      if (Number.isFinite(n)) return n;
+    }
+    return null;
+  };
+  const move24 = given(['move24h', 'move24', 'h24', 'change24h', 'move'])
+    ?? grab(/24h move\s+([+-]?[0-9.]+)%/i, reason)
+    ?? grab(/24h\s+([+-]?[0-9.]+)%/i, reason)
+    ?? grab(/([+-]?[0-9.]+)%\s+over\s+24/i, reason);
   const move4 = grab(/4h ago,\s*([+-]?[0-9.]+)%/i, reason);
   const move = move24 ?? move4;
   const moveLabel = move24 != null ? '24h' : '4h';
-  const pace = grab(/vol pace\s+([0-9.]+)x/i, reason);
-  const spread = grab(/(?:book\s+)?spread\s+([0-9.]+)%/i, reason);
-  const coverage = grab(/coverage\s+([0-9.]+)x/i, reason);
+  const pace = given(['pace', 'volumePace', 'volPace']) ?? grab(/vol(?:ume)? pace(?:\s+at)?\s+([0-9.]+)x/i, reason);
+  const spread = given(['spread', 'spreadPct']) ?? grab(/(?:book\s+)?spread\s+([0-9.]+)%/i, reason) ?? grab(/([0-9.]+)%\s+spread/i, reason);
+  const coverage = given(['coverage', 'feeCoverage']) ?? grab(/fee coverage(?:\s+of)?\s+([0-9.]+)x/i, reason) ?? grab(/coverage\s+([0-9.]+)x/i, reason);
   const tooBig = /TRADE_TOO_LARGE/i.test(reason);
   const fails: string[] = [];
   const fixes: { key: keyof ScoreRules; value: number; label: string }[] = [];

@@ -15,12 +15,33 @@ export function decodeCurrency(code: string) {
   }
 }
 
-export function scanFails(reason: string, rules: DeskRules) {
-  const move24 = grab(/24h move\s+([+-]?[0-9.]+)%/i, reason) ?? grab(/24h\s+([+-]?[0-9.]+)%/i, reason);
+function field(row: Record<string, unknown> | null, keys: string[]): number | null {
+  if (!row) return null;
+  const bags = [row, row.numbers, row.stats, row.metrics, row.quote, row.scan].filter((bag) => bag && typeof bag === 'object') as Record<string, unknown>[];
+  for (const bag of bags) {
+    for (const key of keys) {
+      const n = Number(bag[key]);
+      if (Number.isFinite(n)) return n;
+    }
+  }
+  return null;
+}
+
+export function scanFails(source: string | { reason?: string; [key: string]: unknown } | null, rules: DeskRules) {
+  const row = source && typeof source === 'object' ? source : null;
+  const reason = typeof source === 'string' ? source : String(row?.reason || '');
+  const move24 = field(row, ['move24h', 'move24', 'h24', 'change24h', 'priceChange24h', 'move'])
+    ?? grab(/24h move\s+([+-]?[0-9.]+)%/i, reason)
+    ?? grab(/24h\s+([+-]?[0-9.]+)%/i, reason)
+    ?? grab(/([+-]?[0-9.]+)%\s+over\s+24/i, reason)
+    ?? grab(/up\s+([+-]?[0-9.]+)%\s+over\s+24/i, reason);
   const move4 = grab(/4h ago,\s*([+-]?[0-9.]+)%/i, reason);
   const move = move24 ?? move4;
-  const pace = grab(/vol pace\s+([0-9.]+)x/i, reason);
-  const spread = grab(/(?:book\s+)?spread\s+([0-9.]+)%/i, reason);
+  const pace = field(row, ['pace', 'volumePace', 'volPace', 'volume_pace'])
+    ?? grab(/vol(?:ume)? pace(?:\s+at)?\s+([0-9.]+)x/i, reason);
+  const spread = field(row, ['spread', 'spreadPct', 'bookSpread'])
+    ?? grab(/(?:book\s+)?spread\s+([0-9.]+)%/i, reason)
+    ?? grab(/([0-9.]+)%\s+spread/i, reason);
   const fails: string[] = [];
   if (move == null && pace == null && spread == null) fails.push('scan has no numbers');
   if (move != null && move < rules.min24hMove) fails.push(`move ${move}% under ${rules.min24hMove}%`);
