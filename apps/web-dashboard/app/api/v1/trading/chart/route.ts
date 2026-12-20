@@ -42,6 +42,25 @@ export async function GET(request: Request) {
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < 60000) return NextResponse.json(hit.body);
 
+  if (symbol === 'XRP') {
+    const interval = range === '1h' ? 5 : range === '6h' ? 15 : 60;
+    const limit = range === '1h' ? 12 : 24;
+    const res = await fetch('https://api.kraken.com/0/public/OHLC?pair=XRPUSD&interval=' + interval, { cache: 'no-store' });
+    if (!res.ok) return NextResponse.json({ error: 'The XRP chart did not load.' }, { status: 502 });
+    const data = await res.json();
+    const row = data?.result?.XXRPZUSD || Object.values(data?.result || {}).find((v) => Array.isArray(v));
+    const bars = Array.isArray(row) ? row : [];
+    const points = bars
+      .map((bar: unknown[]) => ({ t: Number(bar[0]) * 1000, c: Number(bar[4]) }))
+      .filter((point: { t: number; c: number }) => Number.isFinite(point.c) && point.c > 0)
+      .sort((a: { t: number }, b: { t: number }) => a.t - b.t)
+      .slice(-limit);
+    if (!points.length) return NextResponse.json({ error: 'No XRP trades in that window.' }, { status: 404 });
+    const body = { token: 'XRP', range, unit: 'usd', points };
+    cache.set(key, { at: Date.now(), body });
+    return NextResponse.json(body);
+  }
+
   const address = await poolFor(symbol, issuer);
   if (!address) return NextResponse.json({ error: 'No chart for this name yet.' }, { status: 404 });
   const spec = RANGES[range];

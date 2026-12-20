@@ -73,8 +73,10 @@ export function CoinChart({
             <div className="text-xl font-semibold text-white">{token}</div>
           </div>
           <div className="text-right">
-            <div className={`text-lg font-semibold ${pnl != null && pnl < 0 ? 'text-red-300' : 'text-emerald-400'}`}>
-              {pnl == null ? '—' : `${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)} XRP`}
+            <div className={`text-lg font-semibold ${token === 'XRP' ? 'text-white' : pnl != null && pnl < 0 ? 'text-red-300' : 'text-emerald-400'}`}>
+              {token === 'XRP'
+                ? (points.length ? `$${points[points.length - 1].c.toFixed(4)}` : '—')
+                : pnl == null ? '—' : `${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)} XRP`}
             </div>
             <button type="button" onClick={onClose} className="text-sm text-cyan-200">Close</button>
           </div>
@@ -96,11 +98,15 @@ export function CoinChart({
             </svg>
           ) : null}
         </div>
-        <div className="flex flex-wrap gap-3 text-xs mt-1">
-          {guides.map((guide) => (
-            <span key={guide.label} style={{ color: guide.color }}>{guide.label} {guide.value != null && guide.value > 0 ? guide.value.toPrecision(4) : '—'}</span>
-          ))}
-        </div>
+        {token === 'XRP' ? (
+          <div className="text-xs text-cyan-200/80 mt-1">XRP in dollars</div>
+        ) : (
+          <div className="flex flex-wrap gap-3 text-xs mt-1">
+            {guides.map((guide) => (
+              <span key={guide.label} style={{ color: guide.color }}>{guide.label} {guide.value != null && guide.value > 0 ? guide.value.toPrecision(4) : '—'}</span>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
