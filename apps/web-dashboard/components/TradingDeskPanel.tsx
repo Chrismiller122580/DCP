@@ -167,6 +167,7 @@ export function TradingDeskPanel() {
   const [suggestion, setSuggestion] = useState<any>(null);
   const [suggesting, setSuggesting] = useState(false);
   const [aiAdvice, setAiAdvice] = useState<Advice | null>(null);
+  const [dismissed, setDismissed] = useState<{ token: string; at: string }[]>([]);
   const [vote, setVote] = useState('');
   const [scanning, setScanning] = useState(false);
   const [ledgerLive, setLedgerLive] = useState(false);
@@ -608,7 +609,8 @@ export function TradingDeskPanel() {
       const token = String(row?.token || '').toUpperCase();
       if (token && token !== 'XRP' && Math.abs(Number(row?.amount)) > 0) held.add(token);
     }
-    const scored = [...scanReasons].map(r => scoreToken(r, rules)).filter(r => !held.has(String(r.token || '').toUpperCase()));
+    const hidden = new Set(dismissed.map((row) => row.token.toUpperCase()));
+    const scored = [...scanReasons].map(r => scoreToken(r, rules)).filter(r => !held.has(String(r.token || '').toUpperCase()) && !hidden.has(String(r.token || '').toUpperCase()));
     const local = suggestRules(scored, rules);
     if (!local) return;
     const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
@@ -617,7 +619,7 @@ export function TradingDeskPanel() {
       headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
       body: JSON.stringify({
         mode, riskLevel, intervalMin, balance: status?.balance, rules,
-        reasons: scanReasons.filter((r: any) => !held.has(String(r.token || '').toUpperCase())).slice(0, 8),
+        reasons: scanReasons.filter((r: any) => !held.has(String(r.token || '').toUpperCase()) && !hidden.has(String(r.token || '').toUpperCase())).slice(0, 8),
         pick: { token: local.token, min24hMove: local.min24hMove, minVolumePace: local.minVolumePace, maxSpreadPct: local.maxSpreadPct },
       }),
     }).then(r => r.json()).then(ai => {
@@ -637,7 +639,26 @@ export function TradingDeskPanel() {
       setVote('');
     }).catch(() => {});
     return () => { cancel = true; };
-  }, [scanKey, rules.min24hMove, rules.minVolumePace, rules.maxSpreadPct, positions, lines]);
+  }, [scanKey, rules.min24hMove, rules.minVolumePace, rules.maxSpreadPct, positions, lines, dismissed]);
+
+  useEffect(() => {
+    const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+    fetch('/api/v1/trading/dismissed', { headers: { authorization: 'Bearer ' + token } })
+      .then((r) => r.ok ? r.json() : null)
+      .then((d) => { if (Array.isArray(d?.names)) setDismissed(d.names); })
+      .catch(() => {});
+  }, []);
+
+  const saveDismissed = async (body: { token?: string; undo?: boolean; clear?: boolean }) => {
+    const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+    const res = await fetch('/api/v1/trading/dismissed', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => null);
+    if (Array.isArray(data?.names)) setDismissed(data.names);
+  };
 
   useEffect(() => {
     const token = localStorage.getItem('adminToken') || 'temp-admin-token';
@@ -827,7 +848,8 @@ export function TradingDeskPanel() {
     if (token && token !== 'XRP' && Math.abs(Number(row?.amount)) > 0) heldNames.add(token);
   }
   const scoredBook = scanReasons.map((r: any) => scoreToken(r, rules));
-  const openBook = scoredBook.filter((r) => !heldNames.has(String(r.token || '').toUpperCase()));
+  const dismissedNames = new Set(dismissed.filter((row) => Date.now() - new Date(row.at).getTime() < 24 * 60 * 60 * 1000).map((row) => row.token.toUpperCase()));
+  const openBook = scoredBook.filter((r) => !heldNames.has(String(r.token || '').toUpperCase()) && !dismissedNames.has(String(r.token || '').toUpperCase()));
   const passedBook = openBook.filter((r) => r.pass);
   const closest = [...openBook].sort((a, b) => a.fails.length - b.fails.length || (b.move ?? -999) - (a.move ?? -999))[0];
   const bookLine = !scoredBook.length
@@ -1030,7 +1052,7 @@ export function TradingDeskPanel() {
         <button onClick={() => postControl('cleanup_trustlines', true)} className={btnSecondary}>Cleanup</button>
       </div>
       {(() => {
-        const scored = [...scanReasons].map(r => scoreToken(r, rules)).filter(r => !heldNames.has(String(r.token || '').toUpperCase())).sort((a, b) => Number(b.pass) - Number(a.pass) || b.score - a.score);
+        const scored = [...scanReasons].map(r => scoreToken(r, rules)).filter(r => !heldNames.has(String(r.token || '').toUpperCase()) && !dismissedNames.has(String(r.token || '').toUpperCase())).sort((a, b) => Number(b.pass) - Number(a.pass) || b.score - a.score);
         const best = scored[0];
         const walletBlocked = drawdownLift > 0 && xrpBal > 0 && xrpBal < drawdownLift;
         const fix = best?.fixes?.[0];
@@ -1042,17 +1064,33 @@ export function TradingDeskPanel() {
         };
         return (
           <div className="rounded-xl border border-cyan-900/40 bg-black/30 px-3 py-3 mb-3">
-            <div className="text-xs tracking-widest text-cyan-300">DESK SCORE</div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs tracking-widest text-cyan-300">DESK SCORE</div>
+              {dismissedNames.size > 0 && <button type="button" onClick={() => saveDismissed({ clear: true })} className="text-xs text-cyan-300">Clear dismissed</button>}
+            </div>
+            {dismissedNames.size > 0 && (
+              <div className="flex flex-wrap gap-2 mt-2">
+                {[...dismissedNames].map((name) => (
+                  <button key={name} type="button" onClick={() => saveDismissed({ token: name, undo: true })} className="text-xs text-cyan-200 underline">{name} back</button>
+                ))}
+              </div>
+            )}
             {buyNote && <div className="mt-3 rounded-lg border border-cyan-300 bg-cyan-900/60 px-3 py-3 text-base text-white">{buyNote}</div>}
             {signLink?.url && <a href={signLink.url} target="_blank" rel="noopener" className={btn + ' mt-3 inline-block'}>Open in Xaman</a>}
-            {!best && <div className="text-cyan-200/60 mt-1">{heldNames.size ? 'No new name. What you already hold is not suggested.' : 'Waiting for a scan'}</div>}
+            {!best && <div className="text-cyan-200/60 mt-1">{dismissedNames.size ? 'The names on this scan are dismissed.' : heldNames.size ? 'No new name. What you already hold is not suggested.' : 'Waiting for a scan'}</div>}
             {best && walletBlocked && <div className="text-amber-300 mt-1">Wallet {xrpBal.toFixed(0)} XRP is under the {drawdownLift} lift. {best.token}{best.pass ? ' is ready' : `: ${best.fails[0]}`} once the wallet clears it.</div>}
             {best && !walletBlocked && best.pass && <div className="text-emerald-400 text-lg font-semibold mt-1">{best.token} ready</div>}
             {best && !walletBlocked && !best.pass && (
               <div className="mt-1">
-                <div className="text-white text-lg font-semibold">{best.token}</div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-white text-lg font-semibold">{best.token}</div>
+                  <button type="button" onClick={() => saveDismissed({ token: best.token })} className={btnSecondary}>Dismiss</button>
+                </div>
                 <div className="text-amber-300 text-sm">{best.fails[0]}</div>
               </div>
+            )}
+            {best && !walletBlocked && best.pass && (
+              <div className="mt-2"><button type="button" onClick={() => saveDismissed({ token: best.token })} className={btnSecondary}>Dismiss {best.token}</button></div>
             )}
             {best && !walletBlocked && (best.pass || fix) && (
               <div className="flex flex-wrap gap-2 mt-3">
