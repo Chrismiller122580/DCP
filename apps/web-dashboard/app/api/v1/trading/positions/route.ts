@@ -1,10 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getTrading, setTrading } from '@/lib/tradingStore';
 
-const FALLBACK = [
-  { token: 'RLUSD', amount: '55.329', valueXrp: '41.5', pnl: '-1.97', issuer: 'rMxCKbEDwqr76QuheSUMdEGf4B9xJ8m5De' },
-];
-
 function isAdmin(request: Request) {
   const auth = request.headers.get('authorization');
   const adminKey = request.headers.get('x-admin-key');
@@ -13,7 +9,7 @@ function isAdmin(request: Request) {
 }
 
 export async function GET() {
-  const positions = await getTrading('positions', FALLBACK);
+  const positions = await getTrading('positions', []);
   return NextResponse.json(positions);
 }
 

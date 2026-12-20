@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { Client, Wallet } from 'xrpl';
 import { getTrading, setTrading } from '@/lib/tradingStore';
 import { loadSwitches } from '@/lib/trading/switches';
+import { decodeCurrency, num as deskNum, scanFails, type DeskRules } from '@/lib/trading/moreXrp';
 import { validate, rejectPayment, TRADING_WALLET, MIN_TRADE_XRP, MAX_TRADE_XRP, type SignRequest } from '@/lib/signer/rules';
 import { prisma } from '@/lib/prisma';
 import { decryptSeed, type KeyEnvelope } from '@/lib/signer/key';
@@ -24,6 +25,23 @@ function tokenAmount(field: unknown): { currency: string; issuer: string; value:
   const value = Number(row.value);
   if (!row.currency || !row.issuer || !(value > 0)) return null;
   return { currency: row.currency, issuer: row.issuer, value };
+}
+
+async function bestAsk(currency: string, issuer: string): Promise<number | null> {
+  const res = await fetch('https://xrplcluster.com', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      method: 'book_offers',
+      params: [{ taker_pays: { currency: 'XRP' }, taker_gets: { currency, issuer }, limit: 1 }],
+    }),
+  });
+  const data = await res.json();
+  const offer = data?.result?.offers?.[0];
+  const xrp = typeof offer?.TakerPays === 'string' ? Number(offer.TakerPays) / 1_000_000 : null;
+  const tokens = offer?.TakerGets?.value != null ? Number(offer.TakerGets.value) : null;
+  if (!xrp || !tokens) return null;
+  return xrp / tokens;
 }
 
 async function bestBid(currency: string, issuer: string): Promise<number | null> {
@@ -79,6 +97,47 @@ export async function POST(request: Request) {
   }
   const paysXrp = dropsToXrp(tx.TakerPays);
   const getsToken = tokenAmount(tx.TakerGets);
+  const getsXrp = dropsToXrp(tx.TakerGets);
+  const paysToken = tokenAmount(tx.TakerPays);
+  const positions = await getTrading('positions', []);
+  const open = (Array.isArray(positions) ? positions : []).filter((row: { amount?: unknown; status?: string }) => Math.abs(Number(row?.amount)) > 0 && row?.status !== 'closed');
+  const nameOf = (currency: string) => String(body.token || decodeCurrency(currency)).toUpperCase();
+  const positionFor = (name: string) => open.find((row: { token?: string }) => String(row?.token || '').toUpperCase() === name);
+
+  if (getsXrp != null && paysToken) {
+    const name = nameOf(paysToken.currency);
+    const limits = await getTrading('buy-limits', {});
+    const live = await getTrading('desk-live', null);
+    const rules: DeskRules = {
+      min24hMove: deskNum(live?.rules?.min24hMove ?? limits?.min24hMove, 3),
+      minVolumePace: deskNum(live?.rules?.minVolumePace ?? limits?.minVolumePace, 1),
+      maxSpreadPct: deskNum(live?.rules?.maxSpreadPct ?? limits?.maxSpreadPct, 2.5),
+    };
+    const status = await getTrading('status', {});
+    const asOf = status?.as_of ? new Date(status.as_of).getTime() : 0;
+    if (!asOf || Date.now() - asOf > 20 * 60 * 1000) {
+      return NextResponse.json({ ok: false, code: 'SCAN_STALE', token: name }, { status: 400 });
+    }
+    const reasons = await getTrading('scan-reasons', []);
+    const row = (Array.isArray(reasons) ? reasons : []).find((item: { token?: string }) => String(item?.token || '').toUpperCase() === name);
+    const fails = scanFails(String(row?.reason || ''), rules);
+    if (!row || fails.length) {
+      return NextResponse.json({ ok: false, code: 'RULES_FAILED', token: name, fails }, { status: 400 });
+    }
+    if (positionFor(name)) {
+      return NextResponse.json({ ok: false, code: 'ALREADY_HELD', token: name }, { status: 400 });
+    }
+    const cap = Math.max(1, Math.min(12, Math.round(deskNum(limits?.maxHoldings, 3))));
+    if (open.length >= cap) {
+      return NextResponse.json({ ok: false, code: 'HOLDINGS_FULL', open: open.length, cap }, { status: 400 });
+    }
+    const ask = await bestAsk(paysToken.currency, paysToken.issuer);
+    const limit = getsXrp / paysToken.value;
+    if (!ask || limit > ask * 1.015) {
+      return NextResponse.json({ ok: false, code: ask ? 'OVERPAY' : 'NO_ASK', token: name, ask, limit, xrp: getsXrp }, { status: 400 });
+    }
+  }
+
   if (paysXrp != null && getsToken) {
     const bid = await bestBid(getsToken.currency, getsToken.issuer);
     const limit = paysXrp / getsToken.value;
@@ -93,6 +152,14 @@ export async function POST(request: Request) {
         xrp: paysXrp,
       });
       return NextResponse.json({ ok: false, code, bid, limit, xrp: paysXrp }, { status: 400 });
+    }
+    const held = positionFor(nameOf(getsToken.currency)) as { amount?: unknown; cost_basis_xrp?: unknown; stop_loss_price?: unknown } | undefined;
+    const bag = Math.abs(Number(held?.amount));
+    const cost = Number(held?.cost_basis_xrp);
+    const slice = bag > 0 && cost > 0 ? cost * (getsToken.value / bag) : 0;
+    const stop = Number(held?.stop_loss_price);
+    if (slice > 0 && paysXrp < slice * 0.995 && !(stop > 0 && limit <= stop * 1.005)) {
+      return NextResponse.json({ ok: false, code: 'SELL_BELOW_COST', token: nameOf(getsToken.currency), xrp: paysXrp, cost: slice, stop: stop > 0 ? stop : null }, { status: 400 });
     }
   }
   if (tx.Account && tx.Account !== TRADING_WALLET) {
@@ -149,6 +216,8 @@ export async function GET(request: Request) {
     signingEnabled: !!state.signingEnabled,
     keyAuthorized: !!state.keyAuthorized,
     mode: state.mode || 'auto',
+    objective: 'more_xrp',
+    sellAtLoss: false,
     minTradeXrp: MIN_TRADE_XRP,
     maxTradeXrp: MAX_TRADE_XRP,
     maxHoldings: num(limits?.maxHoldings, 3),
