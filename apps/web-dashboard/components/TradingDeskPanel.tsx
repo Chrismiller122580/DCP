@@ -27,9 +27,9 @@ function scoreToken(row: ScanRow, rules: ScoreRules) {
   const fails: string[] = [];
   const fixes: { key: keyof ScoreRules; value: number; label: string }[] = [];
   if (move != null && move < rules.min24hMove) {
-    const value = Math.floor(move * 10) / 10;
+    const value = Math.max(0, Math.floor(move * 10) / 10);
     fails.push(`${moveLabel} ${move}% under ${rules.min24hMove}%`);
-    fixes.push({ key: 'min24hMove', value, label: `Allow ${value}% moves` });
+    if (move >= 0 && value < rules.min24hMove) fixes.push({ key: 'min24hMove', value, label: `Allow ${value}% moves` });
   }
   if (move != null && move > 20) fails.push(`${moveLabel} ${move}% over the 20% cap`);
   if (pace != null && pace < rules.minVolumePace) {
@@ -1008,7 +1008,7 @@ export function TradingDeskPanel() {
             <button type="button" onClick={tellBot} className={btn}>Tell the bot</button>
             <button type="button" onClick={askBot} className={btnSecondary}>Ask the bot</button>
           </div>
-          <div className="text-xs text-amber-100/70 mt-2">Use these, or Tell the bot, sends these numbers. The card stays until the bot’s next scan uses them.</div>
+          <div className="text-xs text-amber-100/70 mt-2">Buys use the stricter number, so the looser one cannot spend XRP. Tell the bot sends the desk. Ask the bot copies its number here.</div>
         </div>
       )}
       {prefsLoaded && agreement && shownConflicts.length === 0 && (
@@ -1035,7 +1035,7 @@ export function TradingDeskPanel() {
         const walletBlocked = drawdownLift > 0 && xrpBal > 0 && xrpBal < drawdownLift;
         const fix = best?.fixes?.[0];
         const setRule = (key: keyof ScoreRules, value: number) => {
-          const next = { ...rules, [key]: value };
+          const next = { ...rules, [key]: key === 'min24hMove' || key === 'minVolumePace' ? Math.max(0, value) : value };
           setRules(next);
           saveToServer({ [key]: value });
           sendPlayback({ rules: next });
@@ -1054,12 +1054,12 @@ export function TradingDeskPanel() {
                 <div className="text-amber-300 text-sm">{best.fails[0]}</div>
               </div>
             )}
-            {best && !walletBlocked && (
+            {best && !walletBlocked && (best.pass || fix) && (
               <div className="flex flex-wrap gap-2 mt-3">
                 {!best.pass && fix && (
                   <button type="button" onClick={() => setRule(fix.key, fix.value)} className={btn}>{fix.label}</button>
                 )}
-                <button type="button" disabled={preparing || !switches.app} onClick={() => queueBuy(best.token)} className={btn}>Buy {best.token}</button>
+                {best.pass && <button type="button" disabled={preparing || !switches.app} onClick={() => queueBuy(best.token)} className={btn}>Buy {best.token}</button>}
               </div>
             )}
             {(() => {
@@ -1116,10 +1116,17 @@ export function TradingDeskPanel() {
                     {[1, 2, 3, 4, 5].map(n => <div key={n} className={`h-2 flex-1 rounded ${n <= idea.rating ? tone : 'bg-slate-700'}`} />)}
                   </div>
                   <div className="text-sm text-cyan-100/80 mt-2">{idea.reason}</div>
-                  <div className="flex gap-2 mt-2">
-                    <button type="button" onClick={reject} className={vote === 'down' ? btn : btnSecondary}>👎</button>
-                    <button type="button" onClick={apply} className={vote === 'up' ? btn : btnSecondary}>👍 Use these</button>
-                  </div>
+                  {(() => {
+                    const looser = idea.min24hMove < rules.min24hMove || idea.minVolumePace < rules.minVolumePace || idea.maxSpreadPct > rules.maxSpreadPct;
+                    return (
+                      <div className="flex gap-2 mt-2">
+                        <button type="button" onClick={reject} className={vote === 'down' ? btn : btnSecondary}>👎</button>
+                        {looser
+                          ? <div className="text-sm text-amber-200">Looser than the desk. Not applied.</div>
+                          : <button type="button" onClick={apply} className={vote === 'up' ? btn : btnSecondary}>👍 Use these</button>}
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })()}

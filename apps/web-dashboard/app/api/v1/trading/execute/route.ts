@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { Client, Wallet } from 'xrpl';
 import { getTrading, setTrading } from '@/lib/tradingStore';
 import { loadSwitches } from '@/lib/trading/switches';
-import { decodeCurrency, num as deskNum, scanFails, type DeskRules } from '@/lib/trading/moreXrp';
+import { botRulesFromReasons, decodeCurrency, num as deskNum, scanFails, stricter, type DeskRules } from '@/lib/trading/moreXrp';
 import { validate, rejectPayment, TRADING_WALLET, MIN_TRADE_XRP, MAX_TRADE_XRP, type SignRequest } from '@/lib/signer/rules';
 import { prisma } from '@/lib/prisma';
 import { decryptSeed, type KeyEnvelope } from '@/lib/signer/key';
@@ -108,7 +108,7 @@ export async function POST(request: Request) {
     const name = nameOf(paysToken.currency);
     const limits = await getTrading('buy-limits', {});
     const live = await getTrading('desk-live', null);
-    const rules: DeskRules = {
+    const deskRules: DeskRules = {
       min24hMove: deskNum(live?.rules?.min24hMove ?? limits?.min24hMove, 3),
       minVolumePace: deskNum(live?.rules?.minVolumePace ?? limits?.minVolumePace, 1),
       maxSpreadPct: deskNum(live?.rules?.maxSpreadPct ?? limits?.maxSpreadPct, 2.5),
@@ -119,7 +119,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, code: 'SCAN_STALE', token: name }, { status: 400 });
     }
     const reasons = await getTrading('scan-reasons', []);
-    const row = (Array.isArray(reasons) ? reasons : []).find((item: { token?: string }) => String(item?.token || '').toUpperCase() === name);
+    const list = Array.isArray(reasons) ? reasons : [];
+    const rules = stricter(deskRules, botRulesFromReasons(list));
+    const row = list.find((item: { token?: string }) => String(item?.token || '').toUpperCase() === name);
     const fails = scanFails(String(row?.reason || ''), rules);
     if (!row || fails.length) {
       return NextResponse.json({ ok: false, code: 'RULES_FAILED', token: name, fails }, { status: 400 });

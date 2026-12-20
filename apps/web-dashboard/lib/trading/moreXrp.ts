@@ -34,3 +34,23 @@ export function num(value: unknown, fallback: number) {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
 }
+
+export function botRulesFromReasons(reasons: { reason?: string }[]): Partial<DeskRules> {
+  const text = reasons.map((row) => row?.reason || '').join('\n');
+  const moves = [...text.matchAll(/outside \+([0-9.]+) to \+([0-9.]+)%/gi)];
+  const spreads = [...text.matchAll(/spread[^>\n]{0,40}>\s*([0-9.]+)%/gi)].map((m) => Number(m[1]));
+  const vols = [...text.matchAll(/vol pace\s+[0-9.]+x\s*<\s*([0-9.]+)x/gi)].map((m) => Number(m[1]));
+  return {
+    min24hMove: moves.length ? Number(moves[0][1]) : undefined,
+    minVolumePace: vols.length ? Math.max(...vols) : undefined,
+    maxSpreadPct: spreads.length ? Math.min(...spreads) : undefined,
+  };
+}
+
+export function stricter(desk: DeskRules, bot: Partial<DeskRules>): DeskRules {
+  return {
+    min24hMove: Math.max(0, desk.min24hMove, bot.min24hMove ?? desk.min24hMove),
+    minVolumePace: Math.max(desk.minVolumePace, bot.minVolumePace ?? desk.minVolumePace),
+    maxSpreadPct: Math.min(desk.maxSpreadPct, bot.maxSpreadPct ?? desk.maxSpreadPct),
+  };
+}
