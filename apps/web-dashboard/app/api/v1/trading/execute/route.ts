@@ -121,9 +121,13 @@ export async function POST(request: Request) {
     const reasons = await getTrading('scan-reasons', []);
     const list = Array.isArray(reasons) ? reasons : [];
     const rules = stricter(deskRules, botRulesFromReasons(list));
-    const row = list.find((item: { token?: string }) => String(item?.token || '').toUpperCase() === name);
-    const fails = scanFails(String(row?.reason || ''), rules);
-    if (!row || fails.length) {
+    const carried = body.scan || body.entry || body.quote || null;
+    const row = list.find((item: { token?: string; symbol?: string; currency?: string; name?: string }) => {
+      const names = [item?.token, item?.symbol, item?.name, item?.currency].filter(Boolean).map((value) => decodeCurrency(String(value)));
+      return names.includes(name);
+    }) || carried;
+    const fails = scanFails(row || '', rules);
+    if (fails.length) {
       return NextResponse.json({ ok: false, code: 'RULES_FAILED', token: name, fails }, { status: 400 });
     }
     const dismissed = await getTrading('dismissed-prospects', []);
@@ -225,6 +229,8 @@ export async function GET(request: Request) {
     mode: state.mode || 'auto',
     objective: 'more_xrp',
     sellAtLoss: false,
+    sizeToFit: true,
+    sizeNote: 'If 500 XRP fails the 1.25% slippage cap or 2x fee coverage, send a smaller buy between the min and the max. Do not skip the name.',
     minTradeXrp: MIN_TRADE_XRP,
     maxTradeXrp: MAX_TRADE_XRP,
     maxHoldings: num(limits?.maxHoldings, 3),
