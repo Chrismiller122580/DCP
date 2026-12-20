@@ -126,6 +126,11 @@ export async function POST(request: Request) {
     if (!row || fails.length) {
       return NextResponse.json({ ok: false, code: 'RULES_FAILED', token: name, fails }, { status: 400 });
     }
+    const dismissed = await getTrading('dismissed-prospects', []);
+    const hidden = (Array.isArray(dismissed) ? dismissed : []).some((row: { token?: string; at?: string }) => {
+      return String(row?.token || '').toUpperCase() === name && row?.at && Date.now() - new Date(row.at).getTime() < 24 * 60 * 60 * 1000;
+    });
+    if (hidden) return NextResponse.json({ ok: false, code: 'DISMISSED', token: name }, { status: 400 });
     if (positionFor(name)) {
       return NextResponse.json({ ok: false, code: 'ALREADY_HELD', token: name }, { status: 400 });
     }
