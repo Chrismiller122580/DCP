@@ -901,7 +901,10 @@ export function TradingDeskPanel() {
       <div className="grid grid-cols-3 gap-2 mb-3">
         {([['Holding', holding], ['Reserve', reserve], ['Proceeds', proceedsBalance ?? NaN]] as [string, number][]).map(([label, amount]) => (
           <div key={label} className="rounded-xl bg-black/30 border border-cyan-900/40 px-2 py-2">
-            <div className="text-xs text-cyan-200/70">{label}</div>
+            <div className="flex items-center justify-between gap-1">
+              <div className="text-xs text-cyan-200/70">{label}</div>
+              {label === 'Holding' ? <button type="button" onClick={() => setChart({ token: 'XRP' })} className="text-xs text-cyan-300">Chart</button> : null}
+            </div>
             <div className="text-lg font-semibold text-white mt-1">{money(amount)}</div>
           </div>
         ))}
