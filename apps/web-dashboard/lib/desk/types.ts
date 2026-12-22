@@ -56,6 +56,7 @@ export type OpenPosition = {
   entryPriceXrp: number;
   costBasisXrp: number;
   entryTime: string | null;
+  timeStopUtc: string | null;
   stopLossPrice: number | null;
   takeProfitPrice: number | null;
   peakPriceXrp: number | null;
@@ -75,6 +76,15 @@ export type ClosedPosition = {
   stoppedOut?: boolean;
   realizedPnlXrp?: number;
   realizedPnlNetXrp?: number;
+  tx?: string;
+};
+
+export type RealizedFill = {
+  token: string;
+  at: string | null;
+  pnl: number;
+  tx?: string;
+  source: 'closed' | 'partial' | 'ledger';
 };
 
 export type ExitEval = {

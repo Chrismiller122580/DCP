@@ -1,9 +1,50 @@
 import { decodeCurrency, tokenName } from './currency';
-import type { ClosedPosition, OpenPosition } from './types';
+import { LEVEL5 } from './rules';
+import type { ClosedPosition, OpenPosition, RealizedFill } from './types';
 
 function num(v: unknown, fallback = 0) {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
+}
+
+function isoTime(v: unknown): string | null {
+  if (v == null || v === '') return null;
+  const t = Date.parse(String(v));
+  return Number.isFinite(t) ? new Date(t).toISOString() : null;
+}
+
+/** Prefer an explicit entry/open timestamp; otherwise derive it from the 12h time stop. */
+export function resolveEntryTime(raw: Record<string, unknown>): { entryTime: string | null; timeStopUtc: string | null } {
+  const timeStopUtc = isoTime(raw.time_stop_utc ?? raw.timeStopUtc ?? raw.time_stop);
+  const direct = isoTime(
+    raw.entry_time ??
+      raw.entry_time_utc ??
+      raw.entryTime ??
+      raw.opened_at ??
+      raw.openedAt ??
+      raw.open_time ??
+      raw.bought_at ??
+      raw.buy_time,
+  );
+  if (direct) return { entryTime: direct, timeStopUtc };
+  if (timeStopUtc) {
+    const derived = new Date(Date.parse(timeStopUtc) - LEVEL5.timeStopFlatHours * 3600000).toISOString();
+    return { entryTime: derived, timeStopUtc };
+  }
+  return { entryTime: null, timeStopUtc };
+}
+
+export function attachLedgerEntryTimes(
+  open: OpenPosition[],
+  lots: Record<string, { openedAt: string | null }>,
+): OpenPosition[] {
+  return open.map((p) => {
+    if (p.entryTime) return p;
+    const lot = lots[p.token.toUpperCase()] || lots[decodeCurrency(p.currency).toUpperCase()];
+    if (!lot?.openedAt) return p;
+    const timeStopUtc = p.timeStopUtc || new Date(Date.parse(lot.openedAt) + LEVEL5.timeStopFlatHours * 3600000).toISOString();
+    return { ...p, entryTime: lot.openedAt, timeStopUtc };
+  });
 }
 
 export function normalizeOpen(raw: unknown): OpenPosition[] {
@@ -21,6 +62,7 @@ export function normalizeOpen(raw: unknown): OpenPosition[] {
     if (!(qty > 0)) continue;
     const currency = String(p.currency || p.token || '');
     const token = tokenName(currency, String(p.token || '')).toUpperCase();
+    const times = resolveEntryTime(p);
     out.push({
       token,
       currency,
@@ -28,7 +70,8 @@ export function normalizeOpen(raw: unknown): OpenPosition[] {
       qty,
       entryPriceXrp: num(p.entry_price_xrp ?? p.entryPriceXrp),
       costBasisXrp: num(p.cost_basis_remaining_xrp ?? p.cost_basis_xrp ?? p.costBasisXrp ?? p.xrp_spent),
-      entryTime: (p.entry_time as string) || (p.entry_time_utc as string) || (p.entryTime as string) || null,
+      entryTime: times.entryTime,
+      timeStopUtc: times.timeStopUtc,
       stopLossPrice: p.stop_loss_price != null ? num(p.stop_loss_price) : p.stopLossPrice != null ? num(p.stopLossPrice) : null,
       takeProfitPrice: p.take_profit_price != null ? num(p.take_profit_price) : p.takeProfitPrice != null ? num(p.takeProfitPrice) : null,
       peakPriceXrp: p.peak_price_xrp != null ? num(p.peak_price_xrp) : null,
@@ -62,7 +105,65 @@ export function normalizeClosed(raw: unknown): ClosedPosition[] {
       stoppedOut: p.stopped_out === true,
       realizedPnlXrp: p.realized_pnl_xrp != null ? num(p.realized_pnl_xrp) : undefined,
       realizedPnlNetXrp: p.realized_pnl_net_xrp != null ? num(p.realized_pnl_net_xrp) : undefined,
+      tx: p.tx ? String(p.tx) : p.hash ? String(p.hash) : undefined,
     });
+  }
+  return out;
+}
+
+function partialRows(raw: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((row) => row && typeof row === 'object') as Record<string, unknown>[];
+}
+
+export function partialFillsFromPositions(raw: unknown): RealizedFill[] {
+  const rows = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === 'object' && Array.isArray((raw as { open_positions?: unknown[] }).open_positions)
+      ? (raw as { open_positions: unknown[] }).open_positions
+      : [];
+  const out: RealizedFill[] = [];
+  for (const item of rows) {
+    if (!item || typeof item !== 'object') continue;
+    const p = item as Record<string, unknown>;
+    const token = tokenName(String(p.currency || ''), String(p.token || '')).toUpperCase();
+    for (const pe of partialRows(p.partial_exits ?? p.partialExits)) {
+      const pnl = pe.realized_pnl_net_xrp ?? pe.realizedPnlNetXrp ?? pe.realized_pnl_xrp ?? pe.pnl;
+      if (pnl == null || !Number.isFinite(Number(pnl))) continue;
+      out.push({
+        token: tokenName(String(pe.currency || p.currency || ''), String(pe.token || token)).toUpperCase(),
+        at: isoTime(pe.at ?? pe.closed_at ?? pe.time),
+        pnl: Number(pnl),
+        tx: pe.tx ? String(pe.tx) : pe.hash ? String(pe.hash) : undefined,
+        source: 'partial',
+      });
+    }
+  }
+  return out;
+}
+
+export function partialFillsFromStatus(status: unknown): RealizedFill[] {
+  if (!status || typeof status !== 'object') return [];
+  const s = status as Record<string, unknown>;
+  const goal = s.goal && typeof s.goal === 'object' ? (s.goal as Record<string, unknown>) : {};
+  const rows = [
+    ...partialRows(s.partial_exits),
+    ...partialRows(s.partial_exits_counted),
+    ...partialRows(goal.partial_exits_counted),
+    ...partialRows(goal.partial_exits),
+  ];
+  const out: RealizedFill[] = [];
+  const seen = new Set<string>();
+  for (const pe of rows) {
+    const pnl = pe.realized_pnl_net_xrp ?? pe.realizedPnlNetXrp ?? pe.realized_pnl_xrp ?? pe.pnl;
+    if (pnl == null || !Number.isFinite(Number(pnl))) continue;
+    const tx = pe.tx ? String(pe.tx) : pe.hash ? String(pe.hash) : undefined;
+    const at = isoTime(pe.at ?? pe.closed_at ?? pe.time);
+    const token = String(pe.token || '').toUpperCase();
+    const key = tx || `${token}|${at}|${pnl}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ token, at, pnl: Number(pnl), tx, source: 'partial' });
   }
   return out;
 }

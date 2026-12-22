@@ -1,13 +1,12 @@
-import { getTrading } from '@/lib/tradingStore';
 import type { DeskMode } from './types';
 
+/** Live only when DESK_MODE is exactly live. Unset or unrecognized values stay shadow. */
+export function deskModeFromEnv(raw: string | undefined | null = process.env.DESK_MODE): DeskMode {
+  return String(raw || '').trim().toLowerCase() === 'live' ? 'live' : 'shadow';
+}
+
 export async function resolveDeskMode(): Promise<DeskMode> {
-  const env = String(process.env.DESK_MODE || '').trim().toLowerCase();
-  if (env === 'live' || env === 'shadow') return env;
-  const stored = await getTrading('desk-mode', null);
-  const flag = String(stored?.mode || stored || '').trim().toLowerCase();
-  if (flag === 'live') return 'live';
-  return 'shadow';
+  return deskModeFromEnv(process.env.DESK_MODE);
 }
 
 export function webhookAllowed(mode: DeskMode): boolean {

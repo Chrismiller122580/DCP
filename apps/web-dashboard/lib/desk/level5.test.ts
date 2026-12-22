@@ -128,6 +128,7 @@ describe('exits: stop, trail, take-profit, time stop', () => {
     entryPriceXrp: 1,
     costBasisXrp: 100,
     entryTime: '2026-12-21T00:00:00Z',
+    timeStopUtc: '2026-12-21T12:00:00Z',
     stopLossPrice: 0.92,
     takeProfitPrice: 1.08,
     peakPriceXrp: 1,

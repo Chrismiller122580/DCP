@@ -3,10 +3,19 @@ import { getTrading } from '@/lib/tradingStore';
 import { decryptSeed, type KeyEnvelope } from '@/lib/signer/key';
 import { validate, TRADING_WALLET } from '@/lib/signer/rules';
 import { loadSwitches } from '@/lib/trading/switches';
+import { resolveDeskMode } from './mode';
 import { LEVEL5 } from './rules';
 import { loadMarket } from './rpc';
 
 export type LiveSubmit = { ok: boolean; hash?: string; result?: string; code?: string; error?: string };
+
+async function liveSubmitGuard(): Promise<LiveSubmit | null> {
+  const mode = await resolveDeskMode();
+  if (mode !== 'live') return { ok: false, code: 'SHADOW_MODE' };
+  const switches = await loadSwitches();
+  if (!switches.bot) return { ok: false, code: 'BOT_TRADING_OFF' };
+  return null;
+}
 
 async function signerReady() {
   const state = await getTrading('signer', { signingEnabled: false, keyAuthorized: false, mode: 'auto' });
@@ -22,8 +31,8 @@ export async function submitDeskOffer(opts: {
   tokens: string;
   source: 'desk_entry' | 'desk_exit_rule' | 'panel_buy' | 'panel_sell';
 }): Promise<LiveSubmit> {
-  const switches = await loadSwitches();
-  if (!switches.bot) return { ok: false, code: 'BOT_TRADING_OFF' };
+  const blocked = await liveSubmitGuard();
+  if (blocked) return blocked;
   const state = await signerReady();
   const check = validate({
     kind: opts.side === 'sell' ? 'exit' : 'entry',
@@ -78,6 +87,8 @@ export async function submitDeskOffer(opts: {
 }
 
 export async function submitDeskTrustSet(opts: { currency: string; issuer: string; token: string }): Promise<LiveSubmit> {
+  const blocked = await liveSubmitGuard();
+  if (blocked) return blocked;
   const state = await signerReady();
   const check = validate({
     kind: 'trustset_add',

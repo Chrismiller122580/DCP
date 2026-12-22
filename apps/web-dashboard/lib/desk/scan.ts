@@ -1,4 +1,5 @@
 import { tokenName } from './currency';
+import { dismissedSkipReason, isDismissedToken } from './dismissed';
 import { applyEntryFilters, fourHourUptrend, slippageOk, spreadOk } from './filters';
 import { feeMargin, sizeFit, spreadPct } from './market';
 import { LEVEL5 } from './rules';
@@ -26,6 +27,7 @@ export async function scanUniverse(opts: {
   held: Set<string>;
   trust: Set<string>;
   plannedSize: number;
+  dismissed?: Set<string>;
 }): Promise<{ rows: ScanRow[]; notes: string[] }> {
   const notes: string[] = [];
   const tokens = await fetchUniverseTokens();
@@ -65,6 +67,13 @@ export async function scanUniverse(opts: {
       fittedXrp: null,
       fourHourUp: null,
     };
+    if (opts.dismissed && isDismissedToken(snap.token, snap.currency, opts.dismissed)) {
+      row.passed = false;
+      row.reason = dismissedSkipReason(snap.token);
+      if (filt.why.length) row.reason += '; ' + filt.why.join('; ');
+      rows.push(row);
+      continue;
+    }
     if (filt.excluded || !filt.passed) {
       row.reason = filt.why.join('; ') || 'did not pass';
       if (!filt.excluded && filt.pace != null && !filt.why.some((w) => w.startsWith('volume not rising'))) {
@@ -149,9 +158,12 @@ export async function scanUniverse(opts: {
 
   const short = rows
     .filter((r) => !r.reason.startsWith('excluded'))
-    .filter((r) => r.inUniverse || r.passed)
+    .filter((r) => r.inUniverse || r.passed || r.reason.startsWith('dismissed:'))
     .sort((a, b) => Number(b.passed) - Number(a.passed) || b.poolXrp - a.poolXrp)
     .slice(0, 30);
+  for (const row of rows) {
+    if (row.reason.startsWith('dismissed:') && !short.includes(row)) short.push(row);
+  }
 
   return { rows: short, notes };
 }

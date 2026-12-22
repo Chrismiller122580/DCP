@@ -1,23 +1,24 @@
 import { getTrading, setTrading } from '@/lib/tradingStore';
+import { dismissedSkipReason, isDismissedToken, loadDismissedTokens } from './dismissed';
 import { evaluateExit, lockedStops, netUnrealized } from './exits';
 import { submitDeskOffer, submitDeskTrustSet } from './executeLive';
 import {
   drawdownState,
   evaluateDailyLoss,
-  realizedOnNyDay,
   reentryCooldownBlock,
   stopCooldownBlock,
 } from './guards';
-import { ledgerSells } from './ledger';
+import { loadLedgerActivity } from './ledger';
 import { feeMargin, goalTaper, plannedSize, simBuy, simSell } from './market';
 import { resolveDeskMode } from './mode';
 import { evaluatePanel, parsePanel } from './panel';
 import { feeAwareUnrealized, spendableXrp } from './pnl';
-import { heldSet, normalizeClosed, normalizeOpen } from './positions';
+import { attachLedgerEntryTimes, heldSet, normalizeClosed, normalizeOpen } from './positions';
+import { dailyRealizedPnl } from './realized';
 import { accountInfo, accountLines, loadMarket } from './rpc';
 import { LEVEL5 } from './rules';
 import { scanUniverse } from './scan';
-import type { ClosedPosition, DeskDecision, DeskEvent, OpenPosition, ScanRow } from './types';
+import type { ClosedPosition, DeskDecision, DeskEvent, OpenPosition, RealizedFill, ScanRow } from './types';
 import { dispatchDeskEvents } from './webhook';
 
 function iso(d = new Date()) {
@@ -65,24 +66,29 @@ export async function runDeskCycle(): Promise<DeskDecision> {
   const events: DeskEvent[] = [];
   let submitted = false;
 
-  const [info, lines, storedPos, storedStatus, prepare, shadowState] = await Promise.all([
+  const [info, lines, storedPos, storedStatus, prepare, shadowState, dismissed] = await Promise.all([
     accountInfo(),
     accountLines(),
     getTrading('positions', []),
     getTrading('status', {}),
     getTrading('prepare-latest', null),
     getTrading('desk-shadow-state', { peaks: {}, closed: [], dailyLoss: null, equityPeak: 0 }),
+    loadDismissedTokens(now.getTime()),
   ]);
 
   const spendable = spendableXrp(info.balance, info.ownerCount);
-  const open = applyPeaks(normalizeOpen(storedPos), shadowState.peaks || {});
+  let open: OpenPosition[] = applyPeaks(normalizeOpen(storedPos), shadowState.peaks || {});
   const closed: ClosedPosition[] = [
     ...normalizeClosed(storedPos),
     ...normalizeClosed(storedStatus?.closed_positions),
     ...((shadowState.closed as ClosedPosition[]) || []),
   ];
+  let ledgerFills: RealizedFill[] = [];
   try {
-    closed.push(...(await ledgerSells()));
+    const ledger = await loadLedgerActivity();
+    closed.push(...ledger.sells);
+    ledgerFills = ledger.fills;
+    open = attachLedgerEntryTimes(open, ledger.lots);
   } catch (e) {
     notes.push('ledger sell check failed: ' + String(e).slice(0, 80));
   }
@@ -134,12 +140,20 @@ export async function runDeskCycle(): Promise<DeskDecision> {
     }
   }
 
+  const realizedToday = dailyRealizedPnl({
+    now,
+    closed,
+    storedPos,
+    storedStatus,
+    ledgerFills,
+  });
   const daily = evaluateDailyLoss({
     now,
-    realizedToday: realizedOnNyDay(closed, now),
+    realizedToday,
     unrealized,
     previous: shadowState.dailyLoss || storedStatus?.daily_loss_pause || null,
   });
+  notes.push(`daily realized P&L ${realizedToday >= 0 ? '+' : ''}${realizedToday.toFixed(6)} XRP (closed, partial, and ledger sells on the NY day)`);
   if (daily.active) {
     globalBlocks.push('daily loss pause: ' + (daily.message || 'day net P&L at/below the daily loss limit'));
     if (!shadowState.dailyLoss?.active) {
@@ -169,10 +183,17 @@ export async function runDeskCycle(): Promise<DeskDecision> {
     globalBlocks.push(`min trade size: planned ${size.toFixed(2)} XRP < ${LEVEL5.minTradeXrp} XRP`);
   }
 
-  const scanned = await scanUniverse({ held, trust, plannedSize: Math.max(size, LEVEL5.minTradeXrp) });
+  const scanned = await scanUniverse({ held, trust, plannedSize: Math.max(size, LEVEL5.minTradeXrp), dismissed });
   notes.push(...scanned.notes);
+  if (dismissed.size) notes.push('dismissed list: ' + [...dismissed].join(', '));
 
   for (const row of scanned.rows) {
+    if (isDismissedToken(row.token, row.currency, dismissed)) {
+      row.passed = false;
+      if (!row.reason.startsWith('dismissed:')) row.reason = dismissedSkipReason(row.token) + (row.reason ? '; ' + row.reason : '');
+      notes.push(dismissedSkipReason(row.token));
+      continue;
+    }
     if (!row.passed) continue;
     const cd = reentryCooldownBlock(row.token, row.currency, closed, now);
     if (cd) {

@@ -37,13 +37,21 @@ export function evaluateExit(opts: {
   if (tp != null && px >= tp) triggers.push('take_profit');
 
   const t0 = p.entryTime ? Date.parse(p.entryTime) : NaN;
-  const ageH = Number.isFinite(t0) ? (now.getTime() - t0) / 3600000 : null;
+  const stopAt = p.timeStopUtc ? Date.parse(p.timeStopUtc) : NaN;
+  let ageH: number | null = Number.isFinite(t0) ? (now.getTime() - t0) / 3600000 : null;
+  if (ageH == null && Number.isFinite(stopAt)) {
+    ageH = LEVEL5.timeStopFlatHours + (now.getTime() - stopAt) / 3600000;
+  }
   let tsState = `before_${LEVEL5.timeStopFlatHours}h`;
   if (ageH != null) {
-    if (ageH >= LEVEL5.timeStopHardCapHours) {
+    const hardCap = Number.isFinite(stopAt)
+      ? now.getTime() >= stopAt + LEVEL5.timeStopFlatHours * 3600000
+      : ageH >= LEVEL5.timeStopHardCapHours;
+    const flatDue = Number.isFinite(stopAt) ? now.getTime() >= stopAt : ageH >= LEVEL5.timeStopFlatHours;
+    if (hardCap) {
       triggers.push('smart_time_stop_24h_cap');
       tsState = 'hard_cap_reached';
-    } else if (ageH >= LEVEL5.timeStopFlatHours) {
+    } else if (flatDue) {
       if (opts.netUnrealized <= 0) {
         triggers.push('smart_time_stop');
         tsState = `past_${LEVEL5.timeStopFlatHours}h_flat_or_red`;
