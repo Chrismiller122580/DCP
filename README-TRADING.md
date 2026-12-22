@@ -22,7 +22,10 @@ Returns a temporary token. Use `Authorization: Bearer temp-admin-token` on tradi
 ## Desk cron (shadow by default)
 `/api/cron/desk` runs every 5 minutes (`*/5 * * * *`) and ports the Level 5 Aggressive scan, exit, guard, and panel-decision logic.
 
-- `DESK_MODE=shadow|live` (default `shadow`). Shadow never submits XRPL transactions.
+- `DESK_MODE=shadow|live` (default `shadow`). Unset or unrecognized values stay `shadow` and never fall back to live. Shadow never submits XRPL transactions. Live `TrustSet` / `OfferCreate` also require the bot trading switch.
+- Time stops use `entry_time` / `opened_at`, then `time_stop_utc` (12h / 24h), then the ledger buy time.
+- Candidate entries skip names on the `/api/v1/trading/dismissed` list.
+- Daily realized P&L includes closed trades, partial exits, and ledger sells on the NY day.
 - Optional `DESK_WEBHOOK_URL` and `DESK_WEBHOOK_SECRET`. Shadow does not ping the webhook unless `DESK_WEBHOOK_SHADOW=true`.
 - Existing `/api/cron/trade` is unchanged.
 
