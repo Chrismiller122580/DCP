@@ -1,0 +1,117 @@
+import { Client, Wallet } from 'xrpl';
+import { getTrading } from '@/lib/tradingStore';
+import { decryptSeed, type KeyEnvelope } from '@/lib/signer/key';
+import { validate, TRADING_WALLET } from '@/lib/signer/rules';
+import { loadSwitches } from '@/lib/trading/switches';
+import { LEVEL5 } from './rules';
+import { loadMarket } from './rpc';
+
+export type LiveSubmit = { ok: boolean; hash?: string; result?: string; code?: string; error?: string };
+
+async function signerReady() {
+  const state = await getTrading('signer', { signingEnabled: false, keyAuthorized: false, mode: 'auto' });
+  return state as { signingEnabled?: boolean; keyAuthorized?: boolean; mode?: string };
+}
+
+export async function submitDeskOffer(opts: {
+  side: 'buy' | 'sell';
+  token: string;
+  currency: string;
+  issuer: string;
+  xrp: number;
+  tokens: string;
+  source: 'desk_entry' | 'desk_exit_rule' | 'panel_buy' | 'panel_sell';
+}): Promise<LiveSubmit> {
+  const switches = await loadSwitches();
+  if (!switches.bot) return { ok: false, code: 'BOT_TRADING_OFF' };
+  const state = await signerReady();
+  const check = validate({
+    kind: opts.side === 'sell' ? 'exit' : 'entry',
+    source: opts.source,
+    mode: (state.mode as 'auto' | 'exits_only' | 'paused') || 'auto',
+    token: opts.token,
+    amountXrp: opts.xrp,
+    signingEnabled: state.signingEnabled === true,
+  });
+  if (!check.ok) return check;
+  if (!state.keyAuthorized) return { ok: false, code: 'KEY_NOT_AUTHORIZED' };
+
+  if (opts.side === 'buy') {
+    const market = await loadMarket(opts.currency, opts.issuer);
+    const ask = market.asks[0]?.price ?? market.spot;
+    const limit = Number(opts.tokens) > 0 ? opts.xrp / Number(opts.tokens) : Infinity;
+    if (!(ask > 0) || limit > ask * LEVEL5.entryLimitAskCap) {
+      return { ok: false, code: ask > 0 ? 'OVERPAY' : 'NO_ASK', error: `limit ${limit} vs ask ${ask} cap ${LEVEL5.entryLimitAskCap}` };
+    }
+  }
+
+  const envelope = (await getTrading('key_envelope', null)) as KeyEnvelope | null;
+  if (!envelope) return { ok: false, code: 'KEY_NOT_AUTHORIZED' };
+
+  const drops = String(Math.round(opts.xrp * 1_000_000));
+  const tokenAmount = { currency: opts.currency, issuer: opts.issuer, value: opts.tokens };
+  const client = new Client('wss://xrplcluster.com');
+  try {
+    await client.connect();
+    const wallet = Wallet.fromSeed(decryptSeed(envelope));
+    const prepared = await client.autofill({
+      TransactionType: 'OfferCreate',
+      Account: TRADING_WALLET,
+      TakerPays: opts.side === 'sell' ? drops : tokenAmount,
+      TakerGets: opts.side === 'sell' ? tokenAmount : drops,
+      Flags: 655360,
+    });
+    const signed = wallet.sign(prepared);
+    const submitted = await client.submitAndWait(signed.tx_blob);
+    const meta = submitted.result.meta as { TransactionResult?: string } | string;
+    const code = typeof meta === 'object' ? meta.TransactionResult || 'unknown' : 'unknown';
+    return { ok: code === 'tesSUCCESS', hash: submitted.result.hash, result: code };
+  } catch (e: unknown) {
+    return { ok: false, error: e instanceof Error ? e.message : 'submit failed' };
+  } finally {
+    try {
+      await client.disconnect();
+    } catch {
+      /* already closed */
+    }
+  }
+}
+
+export async function submitDeskTrustSet(opts: { currency: string; issuer: string; token: string }): Promise<LiveSubmit> {
+  const state = await signerReady();
+  const check = validate({
+    kind: 'trustset_add',
+    source: 'desk_entry',
+    mode: (state.mode as 'auto' | 'exits_only' | 'paused') || 'auto',
+    token: opts.token,
+    signingEnabled: state.signingEnabled === true,
+  });
+  if (!check.ok) return check;
+  if (!state.keyAuthorized) return { ok: false, code: 'KEY_NOT_AUTHORIZED' };
+  const envelope = (await getTrading('key_envelope', null)) as KeyEnvelope | null;
+  if (!envelope) return { ok: false, code: 'KEY_NOT_AUTHORIZED' };
+  const client = new Client('wss://xrplcluster.com');
+  try {
+    await client.connect();
+    const wallet = Wallet.fromSeed(decryptSeed(envelope));
+    const prepared = await client.autofill({
+      TransactionType: 'TrustSet',
+      Account: TRADING_WALLET,
+      LimitAmount: { currency: opts.currency, issuer: opts.issuer, value: '1000000000' },
+      Flags: 131072,
+    });
+    const signed = wallet.sign(prepared);
+    const submitted = await client.submitAndWait(signed.tx_blob);
+    const meta = submitted.result.meta as { TransactionResult?: string } | string;
+    const code = typeof meta === 'object' ? meta.TransactionResult || 'unknown' : 'unknown';
+    return { ok: code === 'tesSUCCESS', hash: submitted.result.hash, result: code };
+  } catch (e: unknown) {
+    return { ok: false, error: e instanceof Error ? e.message : 'submit failed' };
+  } finally {
+    try {
+      await client.disconnect();
+    } catch {
+      /* already closed */
+    }
+  }
+}

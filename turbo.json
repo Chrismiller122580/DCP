@@ -4,7 +4,12 @@
   "globalPassThroughEnv": [
     "ADMIN_API_KEY",
     "DATABASE_URL",
-    "SIGNER_KEK"
+    "SIGNER_KEK",
+    "DESK_MODE",
+    "DESK_WEBHOOK_URL",
+    "DESK_WEBHOOK_SECRET",
+    "DESK_WEBHOOK_SHADOW",
+    "CRON_SECRET"
   ],
   "tasks": {
     "build": {
