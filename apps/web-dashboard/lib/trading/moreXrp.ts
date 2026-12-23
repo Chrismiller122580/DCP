@@ -27,7 +27,11 @@ function field(row: Record<string, unknown> | null, keys: string[]): number | nu
   return null;
 }
 
-export function scanFails(source: string | { reason?: string; [key: string]: unknown } | null, rules: DeskRules) {
+export function scanFails(
+  source: string | { reason?: string; [key: string]: unknown } | null,
+  rules: DeskRules,
+  opts: { ignoreSpread?: boolean } = {},
+) {
   const row = source && typeof source === 'object' ? source : null;
   const reason = typeof source === 'string' ? source : String(row?.reason || '');
   const move24 = field(row, ['move24h', 'move24', 'h24', 'change24h', 'priceChange24h', 'move'])
@@ -43,11 +47,13 @@ export function scanFails(source: string | { reason?: string; [key: string]: unk
     ?? grab(/(?:book\s+)?spread\s+([0-9.]+)%/i, reason)
     ?? grab(/([0-9.]+)%\s+spread/i, reason);
   const fails: string[] = [];
-  if (move == null && pace == null && spread == null) fails.push('scan has no numbers');
+  if (move == null && pace == null && (opts.ignoreSpread || spread == null)) fails.push('scan has no numbers');
   if (move != null && move < rules.min24hMove) fails.push(`move ${move}% under ${rules.min24hMove}%`);
   if (move != null && move > 20) fails.push(`move ${move}% over 20%`);
   if (pace != null && pace < rules.minVolumePace) fails.push(`volume ${pace}x under ${rules.minVolumePace}x`);
-  if (spread != null && spread > rules.maxSpreadPct) fails.push(`spread ${spread}% over ${rules.maxSpreadPct}%`);
+  if (!opts.ignoreSpread && spread != null && spread > rules.maxSpreadPct) {
+    fails.push(`spread ${spread}% over ${rules.maxSpreadPct}%`);
+  }
   return fails;
 }
 

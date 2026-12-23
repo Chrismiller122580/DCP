@@ -3,6 +3,9 @@ import { Client, Wallet } from 'xrpl';
 import { getTrading, setTrading } from '@/lib/tradingStore';
 import { loadSwitches } from '@/lib/trading/switches';
 import { botRulesFromReasons, decodeCurrency, num as deskNum, scanFails, stricter, type DeskRules } from '@/lib/trading/moreXrp';
+import { savedMaxSpreadPct, spreadFailMessage, spreadOverCap } from '@/lib/trading/spreadCap';
+import { spreadPct } from '@/lib/desk/market';
+import { loadMarket } from '@/lib/desk/rpc';
 import { validate, rejectPayment, TRADING_WALLET, MIN_TRADE_XRP, MAX_TRADE_XRP, type SignRequest } from '@/lib/signer/rules';
 import { prisma } from '@/lib/prisma';
 import { decryptSeed, type KeyEnvelope } from '@/lib/signer/key';
@@ -108,10 +111,11 @@ export async function POST(request: Request) {
     const name = nameOf(paysToken.currency);
     const limits = await getTrading('buy-limits', {});
     const live = await getTrading('desk-live', null);
+    const maxSpreadPct = savedMaxSpreadPct(limits);
     const deskRules: DeskRules = {
       min24hMove: deskNum(live?.rules?.min24hMove ?? limits?.min24hMove, 3),
       minVolumePace: deskNum(live?.rules?.minVolumePace ?? limits?.minVolumePace, 1),
-      maxSpreadPct: deskNum(live?.rules?.maxSpreadPct ?? limits?.maxSpreadPct, 2.5),
+      maxSpreadPct,
     };
     const status = await getTrading('status', {});
     const asOf = status?.as_of ? new Date(status.as_of).getTime() : 0;
@@ -120,13 +124,19 @@ export async function POST(request: Request) {
     }
     const reasons = await getTrading('scan-reasons', []);
     const list = Array.isArray(reasons) ? reasons : [];
-    const rules = stricter(deskRules, botRulesFromReasons(list));
+    const rules = { ...stricter(deskRules, botRulesFromReasons(list)), maxSpreadPct };
     const carried = body.scan || body.entry || body.quote || null;
     const row = list.find((item: { token?: string; symbol?: string; currency?: string; name?: string }) => {
       const names = [item?.token, item?.symbol, item?.name, item?.currency].filter(Boolean).map((value) => decodeCurrency(String(value)));
       return names.includes(name);
     }) || carried;
-    const fails = scanFails(row || '', rules);
+    const fails = scanFails(row || '', rules, { ignoreSpread: true });
+    try {
+      const liveSpread = spreadPct(await loadMarket(paysToken.currency, paysToken.issuer));
+      if (spreadOverCap(liveSpread, maxSpreadPct)) fails.push(spreadFailMessage(liveSpread, maxSpreadPct));
+    } catch {
+      fails.push('no book');
+    }
     if (fails.length) {
       return NextResponse.json({ ok: false, code: 'RULES_FAILED', token: name, fails }, { status: 400 });
     }
@@ -238,7 +248,7 @@ export async function GET(request: Request) {
     minVolumePace: num(limits?.minVolumePace, 1),
     minPoolXrp: num(limits?.minPoolXrp, 5000),
     maxDrawdownPct: num(limits?.maxDrawdownPct, 12),
-    maxSpreadPct: num(limits?.maxSpreadPct, 2.5),
+    maxSpreadPct: savedMaxSpreadPct(limits),
     cooldownHours: num(limits?.cooldownHours, 3),
     goalXrp: num(prefs.goalXrp, 51),
     riskLevel: num(prefs.riskLevel, 5),

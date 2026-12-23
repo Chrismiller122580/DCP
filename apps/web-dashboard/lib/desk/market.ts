@@ -8,13 +8,39 @@ export function tokAmt(amount: unknown): number {
   return Number(amount) / 1e6;
 }
 
+/** AMM buy price in XRP per token, including the pool trading fee. */
+export function ammAsk(market: Market): number | null {
+  if (!(market.spot > 0) || !(market.fee >= 0) || market.fee >= 1) return null;
+  return market.spot / (1 - market.fee);
+}
+
+/** AMM sell price in XRP per token, including the pool trading fee. */
+export function ammBid(market: Market): number | null {
+  if (!(market.spot > 0) || !(market.fee >= 0) || market.fee >= 1) return null;
+  return market.spot * (1 - market.fee);
+}
+
+/**
+ * Best executable bid/ask across the CLOB and the AMM.
+ * XRPL routes through whichever venue is tighter, so the spread cap must use both.
+ */
+export function executableBidAsk(market: Market): { bid: number; ask: number } | null {
+  const asks = market.asks.map((row) => row.price).filter((price) => price > 0);
+  const bids = market.bids.map((row) => row.price).filter((price) => price > 0);
+  const poolAsk = ammAsk(market);
+  const poolBid = ammBid(market);
+  if (poolAsk != null) asks.push(poolAsk);
+  if (poolBid != null) bids.push(poolBid);
+  if (!asks.length || !bids.length) return null;
+  return { ask: Math.min(...asks), bid: Math.max(...bids) };
+}
+
 export function spreadPct(market: Market): number | null {
-  if (!market.asks.length || !market.bids.length) return null;
-  const ask = market.asks[0].price;
-  const bid = market.bids[0].price;
-  const mid = (ask + bid) / 2;
+  const book = executableBidAsk(market);
+  if (!book) return null;
+  const mid = (book.ask + book.bid) / 2;
   if (!(mid > 0)) return null;
-  return ((ask - bid) / mid) * 100;
+  return ((book.ask - book.bid) / mid) * 100;
 }
 
 export function simBuy(budget: number, market: Market): { spent: number; got: number } {

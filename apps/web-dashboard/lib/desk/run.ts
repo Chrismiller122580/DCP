@@ -18,6 +18,7 @@ import { dailyRealizedPnl } from './realized';
 import { accountInfo, accountLines, loadMarket } from './rpc';
 import { LEVEL5 } from './rules';
 import { scanUniverse } from './scan';
+import { savedMaxSpreadPct } from '@/lib/trading/spreadCap';
 import type { ClosedPosition, DeskDecision, DeskEvent, OpenPosition, RealizedFill, ScanRow } from './types';
 import { dispatchDeskEvents } from './webhook';
 
@@ -66,7 +67,7 @@ export async function runDeskCycle(): Promise<DeskDecision> {
   const events: DeskEvent[] = [];
   let submitted = false;
 
-  const [info, lines, storedPos, storedStatus, prepare, shadowState, dismissed] = await Promise.all([
+  const [info, lines, storedPos, storedStatus, prepare, shadowState, dismissed, buyLimits] = await Promise.all([
     accountInfo(),
     accountLines(),
     getTrading('positions', []),
@@ -74,7 +75,9 @@ export async function runDeskCycle(): Promise<DeskDecision> {
     getTrading('prepare-latest', null),
     getTrading('desk-shadow-state', { peaks: {}, closed: [], dailyLoss: null, equityPeak: 0 }),
     loadDismissedTokens(now.getTime()),
+    getTrading('buy-limits', {}),
   ]);
+  const maxSpreadPct = savedMaxSpreadPct(buyLimits);
 
   const spendable = spendableXrp(info.balance, info.ownerCount);
   let open: OpenPosition[] = applyPeaks(normalizeOpen(storedPos), shadowState.peaks || {});
@@ -183,7 +186,7 @@ export async function runDeskCycle(): Promise<DeskDecision> {
     globalBlocks.push(`min trade size: planned ${size.toFixed(2)} XRP < ${LEVEL5.minTradeXrp} XRP`);
   }
 
-  const scanned = await scanUniverse({ held, trust, plannedSize: Math.max(size, LEVEL5.minTradeXrp), dismissed });
+  const scanned = await scanUniverse({ held, trust, plannedSize: Math.max(size, LEVEL5.minTradeXrp), dismissed, maxSpreadPct });
   notes.push(...scanned.notes);
   if (dismissed.size) notes.push('dismissed list: ' + [...dismissed].join(', '));
 

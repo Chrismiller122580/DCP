@@ -1,6 +1,7 @@
 import { getTrading, setTrading } from '@/lib/tradingStore';
 import { submitOffer } from '@/lib/signer/submit';
 import { quoteUniverse, type LiveQuote } from '@/lib/trading/liveBook';
+import { savedMaxSpreadPct } from '@/lib/trading/spreadCap';
 import { loadSwitches } from '@/lib/trading/switches';
 
 const STABLES = new Set(['USDC', 'USDT', 'USD', 'CNY']);
@@ -61,7 +62,7 @@ export async function runAuto(opts: { token?: string; dry?: boolean } = {}) {
   const rules = {
     min24hMove: num(live?.rules?.min24hMove ?? playback?.rules?.min24hMove ?? order?.min24hMove ?? order?.rules?.min24hMove, 3),
     minVolumePace: num(live?.rules?.minVolumePace ?? playback?.rules?.minVolumePace ?? order?.minVolumePace ?? order?.rules?.minVolumePace, 1),
-    maxSpreadPct: num(live?.rules?.maxSpreadPct ?? playback?.rules?.maxSpreadPct ?? order?.maxSpreadPct ?? order?.rules?.maxSpreadPct, 2.5),
+    maxSpreadPct: savedMaxSpreadPct(limits),
     minPoolXrp: num(limits?.minPoolXrp ?? live?.minPoolXrp ?? playback?.minPoolXrp, 10000),
   };
   const risk = num(live?.riskLevel ?? playback?.riskLevel ?? order?.riskLevel, 3);
