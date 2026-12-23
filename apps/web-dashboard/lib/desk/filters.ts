@@ -69,8 +69,8 @@ export function fourHourUptrend(priceNow: number, priceThen: number): boolean {
   return priceNow > priceThen;
 }
 
-export function spreadOk(spread: number | null): boolean {
-  return spread != null && spread <= LEVEL5.maxSpreadPct + 1e-9;
+export function spreadOk(spread: number | null, maxSpreadPct: number = LEVEL5.maxSpreadPct): boolean {
+  return spread != null && spread <= maxSpreadPct + 1e-9;
 }
 
 export function slippageOk(impactPct: number | null): boolean {

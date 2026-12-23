@@ -1,4 +1,6 @@
 import { getTrading } from '@/lib/tradingStore';
+import { executableBidAsk, spreadPct } from '@/lib/desk/market';
+import { loadMarket } from '@/lib/desk/rpc';
 
 export const TRADING_WALLET = 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71';
 const RPC = 'https://xrplcluster.com';
@@ -26,16 +28,6 @@ async function rpc(method: string, params: Record<string, unknown>) {
 function grab(re: RegExp, text: string): number | null {
   const m = text.match(re);
   return m ? Number(m[1]) : null;
-}
-
-function tokenAmount(amount: unknown): number | null {
-  if (amount && typeof amount === 'object' && 'value' in amount) return Number((amount as { value: string }).value);
-  return null;
-}
-
-function xrpAmount(amount: unknown): number | null {
-  if (typeof amount === 'string') return Number(amount) / 1_000_000;
-  return null;
 }
 
 export type LiveQuote = {
@@ -75,22 +67,20 @@ export async function quoteUniverse(rules: { min24hMove: number; minVolumePace: 
     .filter((l: { token: string }) => !enabled.size || enabled.has(l.token));
 
   const quotes = await Promise.all(lines.map(async (line: { token: string; currency: string; issuer: string; balance: number }) => {
-    const [asks, bids, amm] = await Promise.all([
-      rpc('book_offers', { taker_gets: { currency: line.currency, issuer: line.issuer }, taker_pays: { currency: 'XRP' }, limit: 1 }),
-      rpc('book_offers', { taker_gets: { currency: 'XRP' }, taker_pays: { currency: line.currency, issuer: line.issuer }, limit: 1 }),
-      rpc('amm_info', { asset: { currency: 'XRP' }, asset2: { currency: line.currency, issuer: line.issuer } }),
-    ]);
-    const askOffer = asks.offers?.[0];
-    const bidOffer = bids.offers?.[0];
-    const askTok = askOffer ? tokenAmount(askOffer.TakerGets) : null;
-    const askXrp = askOffer ? xrpAmount(askOffer.TakerPays) : null;
-    const bidXrp = bidOffer ? xrpAmount(bidOffer.TakerGets) : null;
-    const bidTok = bidOffer ? tokenAmount(bidOffer.TakerPays) : null;
-    const ask = askTok && askXrp ? askXrp / askTok : null;
-    const bid = bidTok && bidXrp ? bidXrp / bidTok : null;
-    const spread = ask && bid ? ((ask - bid) / ((ask + bid) / 2)) * 100 : null;
-    const poolDrops = amm?.amm?.amount;
-    const poolXrp = typeof poolDrops === 'string' ? Number(poolDrops) / 1_000_000 : null;
+    let ask: number | null = null;
+    let bid: number | null = null;
+    let spread: number | null = null;
+    let poolXrp: number | null = null;
+    try {
+      const market = await loadMarket(line.currency, line.issuer);
+      const book = executableBidAsk(market);
+      ask = book?.ask ?? null;
+      bid = book?.bid ?? null;
+      spread = spreadPct(market);
+      poolXrp = market.X > 0 ? market.X : null;
+    } catch {
+      spread = null;
+    }
     const text = reasonBy.get(line.token) || '';
     const move = grab(/24h move\s+([+-]?[0-9.]+)%/i, text);
     const pace = grab(/vol pace\s+([0-9.]+)x/i, text);
@@ -101,7 +91,7 @@ export async function quoteUniverse(rules: { min24hMove: number; minVolumePace: 
     else if (move > 20) fails.push(`24h ${move}% over 20%`);
     if (pace == null) fails.push('no volume pace yet');
     else if (pace < rules.minVolumePace) fails.push(`volume ${pace}x under ${rules.minVolumePace}x`);
-    if (spread == null || spread < 0) fails.push('no book');
+    if (spread == null) fails.push('no book');
     else if (spread > rules.maxSpreadPct) fails.push(`spread ${spread.toFixed(2)}% over ${rules.maxSpreadPct}%`);
     const minPool = Number.isFinite(rules.minPoolXrp) ? Number(rules.minPoolXrp) : 10000;
     if (poolXrp != null && poolXrp < minPool) fails.push(`pool ${Math.round(poolXrp)} XRP under ${minPool.toLocaleString()}`);

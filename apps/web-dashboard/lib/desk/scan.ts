@@ -28,7 +28,9 @@ export async function scanUniverse(opts: {
   trust: Set<string>;
   plannedSize: number;
   dismissed?: Set<string>;
+  maxSpreadPct?: number;
 }): Promise<{ rows: ScanRow[]; notes: string[] }> {
+  const maxSpreadPct = opts.maxSpreadPct ?? LEVEL5.maxSpreadPct;
   const notes: string[] = [];
   const tokens = await fetchUniverseTokens();
   const rows: ScanRow[] = [];
@@ -96,9 +98,9 @@ export async function scanUniverse(opts: {
       const market = await loadMarket(row.currency, row.issuer);
       const spread = spreadPct(market);
       row.spreadPct = spread == null ? null : round(spread, 3);
-      if (row.passed && !spreadOk(spread)) {
+      if (row.passed && !spreadOk(spread, maxSpreadPct)) {
         row.passed = false;
-        row.reason = `signal ok (${row.move24hPct >= 0 ? '+' : ''}${row.move24hPct.toFixed(1)}% 24h); spread ${spread == null ? 'n/a' : spread.toFixed(2) + '%'} > ${LEVEL5.maxSpreadPct.toFixed(1)}%`;
+        row.reason = `signal ok (${row.move24hPct >= 0 ? '+' : ''}${row.move24hPct.toFixed(1)}% 24h); spread ${spread == null ? 'n/a' : spread.toFixed(2) + '%'} > ${maxSpreadPct.toFixed(1)}%`;
       }
       if (row.passed && ledger) {
         const then = await ammSpotAt(row.currency, row.issuer, Math.max(1, ledger - LEVEL5.fourHourLedgers));
