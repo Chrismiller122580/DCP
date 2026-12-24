@@ -1,29 +1,10 @@
 import { getTrading } from '@/lib/tradingStore';
 import { executableBidAsk, spreadPct } from '@/lib/desk/market';
 import { loadMarket } from '@/lib/desk/rpc';
+import { decodeCurrency } from '@/lib/currency';
+import { fetchAccountLines } from '@/lib/trustLines';
 
 export const TRADING_WALLET = 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71';
-const RPC = 'https://xrplcluster.com';
-
-function decodeCurrency(c: string) {
-  if (!c || c.length <= 3) return c;
-  try {
-    return Buffer.from(c, 'hex').toString('utf8').replace(/\0/g, '').trim() || c;
-  } catch {
-    return c;
-  }
-}
-
-async function rpc(method: string, params: Record<string, unknown>) {
-  const res = await fetch(RPC, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ method, params: [params] }),
-    cache: 'no-store',
-  });
-  const data = await res.json();
-  return data.result || {};
-}
 
 function grab(re: RegExp, text: string): number | null {
   const m = text.match(re);
@@ -47,8 +28,8 @@ export type LiveQuote = {
 };
 
 export async function quoteUniverse(rules: { min24hMove: number; minVolumePace: number; maxSpreadPct: number; minPoolXrp?: number }): Promise<LiveQuote[]> {
-  const [lineRes, reasons, universe] = await Promise.all([
-    rpc('account_lines', { account: TRADING_WALLET, ledger_index: 'validated', limit: 400 }),
+  const [lineRows, reasons, universe] = await Promise.all([
+    fetchAccountLines(TRADING_WALLET),
     getTrading('scan-reasons', []),
     getTrading('universe', null),
   ]);
@@ -57,7 +38,7 @@ export async function quoteUniverse(rules: { min24hMove: number; minVolumePace: 
   if (Array.isArray(reasons)) {
     for (const row of reasons) reasonBy.set(String(row?.token || '').toUpperCase(), String(row?.reason || ''));
   }
-  const lines = (lineRes.lines || [])
+  const lines = lineRows
     .map((l: { currency: string; account: string; balance: string }) => ({
       token: decodeCurrency(String(l.currency || '')).toUpperCase(),
       currency: l.currency,

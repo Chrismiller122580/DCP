@@ -1,15 +1,8 @@
 import { NextResponse } from 'next/server';
 import { isAdmin } from '@/lib/desk/auth';
+import { decodeCurrency } from '@/lib/currency';
 
 const WALLET = 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71';
-
-function decodeCurrency(c: string) {
-  if (!c || c.length <= 3) return c;
-  try {
-    const hex = c.replace(/0+$/, '');
-    return Buffer.from(hex, 'hex').toString('utf8').replace(/\0/g, '') || c;
-  } catch { return c; }
-}
 
 function classify(tx: any, wallet: string) {
   const type = tx.TransactionType;
