@@ -1,15 +1,8 @@
 import { getTrading } from '@/lib/tradingStore';
+import { isAdmin } from '@/lib/desk/auth';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 25;
-
-function isAdmin(request: Request) {
-  const auth = request.headers.get('authorization') || '';
-  const token = new URL(request.url).searchParams.get('token') || '';
-  const adminKey = request.headers.get('x-admin-key');
-  const serverKey = process.env.ADMIN_API_KEY || process.env.NEXT_PUBLIC_ADMIN_API_KEY;
-  return auth === 'Bearer temp-admin-token' || token === 'temp-admin-token' || (!!serverKey && (adminKey === serverKey || token === serverKey || auth === 'Bearer ' + serverKey));
-}
 
 export async function GET(request: Request) {
   if (!isAdmin(request)) return new Response('Unauthorized', { status: 401 });

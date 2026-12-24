@@ -22,7 +22,7 @@ async function bootstrap() {
       'http://localhost:8081',
     ],
     credentials: true,
-    allowedHeaders: ['Content-Type', 'X-API-Key', 'X-Admin-Key'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-API-Key', 'X-Admin-Key'],
   });
 
   app.setGlobalPrefix('v1');

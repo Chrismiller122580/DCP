@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { loadDesk, publicMember, publicService, saveDesk, validWallet, type Member } from '@/lib/publicDesk';
+import { isAdmin } from '@/lib/desk/auth';
 
 function token() {
   const alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -65,7 +66,7 @@ export async function POST(request: Request) {
 export async function GET(request: Request) {
   const auth = request.headers.get('authorization') || '';
   const desk = await loadDesk();
-  if (auth === 'Bearer temp-admin-token') {
+  if (isAdmin(request)) {
     return NextResponse.json({ ...publicService(desk), xamanKeySet: !!desk.xamanKey, members: desk.members.map(publicMember) });
   }
   const session = auth.replace('Bearer ', '');

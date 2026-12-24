@@ -3,17 +3,11 @@ import { Client, Wallet, xrpToDrops } from 'xrpl';
 import { getTrading, setTrading } from '@/lib/tradingStore';
 import { decryptSeed, type KeyEnvelope } from '@/lib/signer/key';
 import { TRADING_WALLET } from '@/lib/signer/rules';
+import { isAdmin, requireAdmin } from '@/lib/desk/auth';
 
 const PROCEEDS = 'rDBKBf4sZ1gfkZ82jzKHzjVhssnEcNcesw';
 const FLOOR_DEFAULT = 1000;
 const MIN_SWEEP = 5;
-
-function isAdmin(request: Request) {
-  const auth = request.headers.get('authorization');
-  const adminKey = request.headers.get('x-admin-key');
-  const serverKey = process.env.ADMIN_API_KEY || process.env.NEXT_PUBLIC_ADMIN_API_KEY;
-  return auth === 'Bearer temp-admin-token' || (serverKey && adminKey === serverKey);
-}
 
 function nyDay() {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
@@ -31,7 +25,6 @@ async function proceedsBalance(): Promise<number | null> {
     try { await client.disconnect(); } catch {}
   }
 }
-
 
 async function sweptFromTrading(): Promise<number> {
   let marker: any;
@@ -69,7 +62,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const auth = requireAdmin(request, '/api/v1/trading/sweep', { audit: true });
+  if (!auth.ok) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const body = await request.json().catch(() => ({}));
   if (body.action === 'proceeds_choice') {
     const choice = body.choice === 'rollback' ? 'rollback' : 'leave';
@@ -105,10 +99,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, code: 'ALREADY_SWEPT' }, { status: 409 });
   }
 
-  const live = await fetch(process.env.NEXT_PUBLIC_APP_URL ? process.env.NEXT_PUBLIC_APP_URL + '/api/v1/trading/status' : 'https://www.directconnectpay.com/api/v1/trading/status', {
-    headers: { authorization: 'Bearer temp-admin-token' },
-  }).then(r => r.ok ? r.json() : null).catch(() => null);
-  const status = live || await getTrading('status', {});
+  const status = await getTrading('status', {});
   const spendable = Number(status.spendable ?? status.balance ?? 0);
   const floor = Number(cfg.floor ?? FLOOR_DEFAULT);
   const pct = Number(cfg.pct ?? 50);

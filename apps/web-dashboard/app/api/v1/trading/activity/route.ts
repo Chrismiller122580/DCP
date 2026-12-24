@@ -2,15 +2,9 @@ import { NextResponse } from 'next/server';
 import { Client } from 'xrpl';
 import { TRADING_WALLET } from '@/lib/signer/rules';
 import { decodeCurrency } from '@/lib/currency';
+import { isAdmin } from '@/lib/desk/auth';
 
 const PROCEEDS = 'rDBKBf4sZ1gfkZ82jzKHzjVhssnEcNcesw';
-
-function isAdmin(request: Request) {
-  const auth = request.headers.get('authorization');
-  const adminKey = request.headers.get('x-admin-key');
-  const serverKey = process.env.ADMIN_API_KEY || process.env.NEXT_PUBLIC_ADMIN_API_KEY;
-  return auth === 'Bearer temp-admin-token' || (serverKey && adminKey === serverKey);
-}
 
 function asXrp(v: any) {
   if (v == null) return null;

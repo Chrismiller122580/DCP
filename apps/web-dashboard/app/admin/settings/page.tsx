@@ -2,6 +2,7 @@
 
 import { notifySetting } from '@/lib/notifySetting';
 import { sendPlayback } from '@/lib/playback';
+import { adminSessionToken } from '@/lib/adminSession';
 
 import { useEffect, useState } from 'react';
 import { AppHeader } from '@/components/app-header';
@@ -18,7 +19,7 @@ export default function AdminSettingsPage() {
   const [prices, setPrices] = useState<Record<string, any>>({});
   const [searching, setSearching] = useState(false);
 
-  const token = () => (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token');
+  const token = () => (adminSessionToken());
 
   useEffect(() => {
     fetch('/api/v1/admin/connections', { headers: { authorization: 'Bearer ' + token() } })

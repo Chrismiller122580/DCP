@@ -4,6 +4,7 @@ import { useEffect, useState, useRef, type ReactNode } from 'react';
 import { CoinChart } from '@/components/CoinChart';
 import { TradeBanner } from './TradeBanner';
 import { subscribePhone } from '@/lib/phonePush';
+import { adminSessionToken } from '@/lib/adminSession';
 
 
 type ScanRow = { token?: string; passed?: boolean; reason?: string };
@@ -229,7 +230,7 @@ export function TradingDeskPanel() {
     const local = loadPrefs();
     apply(local);
 
-    const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
+    const token = adminSessionToken();
     fetch('/api/v1/user/preferences', { headers: { authorization: 'Bearer ' + token } })
       .then(r => r.ok ? r.json() : null)
       .then(server => { if (server) apply(server); })
@@ -271,7 +272,7 @@ export function TradingDeskPanel() {
       lastNotif.current = key;
     }
     playChime();
-    const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+    const token = adminSessionToken();
     fetch('/api/v1/notifications', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
@@ -284,7 +285,7 @@ export function TradingDeskPanel() {
 
 
   const sendPlayback = (override?: any) => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
+    const token = adminSessionToken();
     const snapshot = {
       type: 'playback',
       mode,
@@ -311,7 +312,7 @@ export function TradingDeskPanel() {
 
 
   const saveToServer = (partial: any) => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
+    const token = adminSessionToken();
     fetch('/api/v1/user/preferences', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
@@ -349,7 +350,7 @@ export function TradingDeskPanel() {
 
   const requestSuggestion = async () => {
     setSuggesting(true);
-    const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
+    const token = adminSessionToken();
     try {
       const ai = await fetch('/api/v1/trading/ai-suggest', {
         method: 'POST',
@@ -405,7 +406,7 @@ export function TradingDeskPanel() {
   useEffect(() => {
     const load = async () => {
       setScanning(true);
-      const statusToken = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
+      const statusToken = adminSessionToken();
       const s = await fetch('/api/v1/trading/status', {
         headers: { authorization: 'Bearer ' + statusToken },
       }).then(r => r.ok ? r.json() : null).catch(() => null);
@@ -417,7 +418,8 @@ export function TradingDeskPanel() {
         return { ...s, balance: live.balance, spendable: live.spendable, reserve_xrp: live.reserve, total_wallet_value_xrp: live.balance, total_xrp_balance: live.balance, xrp_balance: live.balance, spendable_xrp: live.spendable };
       });
 
-      const link = await fetch('/api/v1/trading/latest-sign').then(r => r.json()).catch(() => null);
+      const deskHeaders = { authorization: 'Bearer ' + adminSessionToken() };
+      const link = await fetch('/api/v1/trading/latest-sign', { headers: deskHeaders }).then(r => r.json()).catch(() => null);
       if (link?.url && link.url !== lastSignUrl.current) {
         lastSignUrl.current = link.url;
         setSignLink(link);
@@ -425,17 +427,17 @@ export function TradingDeskPanel() {
         if (link.expires) setExpirySec(Math.max(0, Math.floor((new Date(link.expires).getTime() - Date.now()) / 1000)));
       } else if (link?.url) setSignLink(link);
 
-      const pos = await fetch('/api/v1/trading/positions').then(r => r.json()).catch(() => null);
+      const pos = await fetch('/api/v1/trading/positions', { headers: deskHeaders }).then(r => r.json()).catch(() => null);
       if (Array.isArray(pos)) applyPositionsRef.current(pos);
-      const ln = await fetch('/api/v1/trading/lines').then(r => r.json()).catch(() => []);
+      const ln = await fetch('/api/v1/trading/lines', { headers: deskHeaders }).then(r => r.json()).catch(() => []);
       if (Array.isArray(ln) && !ledgerRef.current.on) setLines(ln);
 
-      const txs = await fetch('/api/v1/trading/transactions').then(r => r.json()).catch(() => []);
+      const txs = await fetch('/api/v1/trading/transactions', { headers: deskHeaders }).then(r => r.json()).catch(() => []);
       setRecentTx(Array.isArray(txs) ? txs : []);
 
-      const reasons = await fetch('/api/v1/trading/scan-reasons').then(r => r.json()).catch(() => []);
+      const reasons = await fetch('/api/v1/trading/scan-reasons', { headers: deskHeaders }).then(r => r.json()).catch(() => []);
       setScanReasons(Array.isArray(reasons) ? reasons : []);
-      const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
+      const token = adminSessionToken();
       const sweep = await fetch('/api/v1/trading/sweep', { headers: { authorization: 'Bearer ' + token } }).then(r => r.ok ? r.json() : null).catch(() => null);
       if (sweep) {
         const stamp = sweep.lastAmount != null ? String(sweep.lastAmount) + '|' + String(sweep.lastDay || '') : '';
@@ -523,7 +525,7 @@ export function TradingDeskPanel() {
     let timer: ReturnType<typeof setTimeout>;
     const open = () => {
       if (closed) return;
-      const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+      const token = adminSessionToken();
       es = new EventSource('/api/v1/trading/live?token=' + encodeURIComponent(token));
       es.addEventListener('book', (ev) => {
         const data = JSON.parse((ev as MessageEvent).data);
@@ -550,7 +552,7 @@ export function TradingDeskPanel() {
   useEffect(() => {
     let stop = false;
     const load = () => {
-      const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+      const token = adminSessionToken();
       const q = `minMove=${encodeURIComponent(rules.min24hMove)}&minPace=${encodeURIComponent(rules.minVolumePace)}`;
       fetch('/api/v1/trading/prices?' + q, { headers: { authorization: 'Bearer ' + token } })
         .then(r => r.ok ? r.json() : null)
@@ -563,7 +565,7 @@ export function TradingDeskPanel() {
   }, [rules.min24hMove, rules.minVolumePace]);
 
   const postControl = async (action: string, value: any, extra?: Record<string, any>) => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
+    const token = adminSessionToken();
     const res = await fetch('/api/v1/trading/prepare', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
@@ -579,7 +581,7 @@ export function TradingDeskPanel() {
   const queueBuy = async (symbol?: string) => {
     setPreparing(true);
     setBuyNote(symbol ? `Checking ${symbol} against the desk and the bot…` : 'Checking the book…');
-    const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
+    const token = adminSessionToken();
     try {
       const res = await fetch('/api/v1/trading/auto', {
         method: 'POST',
@@ -624,7 +626,7 @@ export function TradingDeskPanel() {
     const scored = [...scanReasons].map(r => scoreToken(r, rules)).filter(r => !held.has(String(r.token || '').toUpperCase()) && !hidden.has(String(r.token || '').toUpperCase()));
     const local = suggestRules(scored, rules);
     if (!local) return;
-    const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
+    const token = adminSessionToken();
     fetch('/api/v1/trading/ai-suggest', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
@@ -653,7 +655,7 @@ export function TradingDeskPanel() {
   }, [scanKey, rules.min24hMove, rules.minVolumePace, rules.maxSpreadPct, positions, lines, dismissed]);
 
   useEffect(() => {
-    const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+    const token = adminSessionToken();
     fetch('/api/v1/trading/dismissed', { headers: { authorization: 'Bearer ' + token } })
       .then((r) => r.ok ? r.json() : null)
       .then((d) => { if (Array.isArray(d?.names)) setDismissed(d.names); })
@@ -661,7 +663,7 @@ export function TradingDeskPanel() {
   }, []);
 
   const saveDismissed = async (body: { token?: string; undo?: boolean; clear?: boolean }) => {
-    const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+    const token = adminSessionToken();
     const res = await fetch('/api/v1/trading/dismissed', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
@@ -672,7 +674,7 @@ export function TradingDeskPanel() {
   };
 
   useEffect(() => {
-    const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+    const token = adminSessionToken();
     fetch('/api/v1/trading/switches', { headers: { authorization: 'Bearer ' + token } })
       .then((r) => r.ok ? r.json() : null)
       .then((d) => { if (d && typeof d.bot === 'boolean') setSwitches({ bot: d.bot, app: d.app === true }); })
@@ -682,7 +684,7 @@ export function TradingDeskPanel() {
   const setSwitch = async (key: 'bot' | 'app', value: boolean) => {
     const next = { ...switches, [key]: value };
     setSwitches(next);
-    const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+    const token = adminSessionToken();
     const res = await fetch('/api/v1/trading/switches', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
@@ -694,7 +696,7 @@ export function TradingDeskPanel() {
   };
 
   useEffect(() => {
-    fetch('/api/v1/trading/xrp-usd').then(r => r.json()).then(d => {
+    fetch('/api/v1/trading/xrp-usd', { headers: { authorization: 'Bearer ' + adminSessionToken() } }).then(r => r.json()).then(d => {
       const n = Number(d?.usd);
       if (n > 0) setXrpUsd(n);
     }).catch(() => {});
@@ -702,7 +704,7 @@ export function TradingDeskPanel() {
 
   const ruleKey = `${rules.min24hMove}|${rules.minVolumePace}|${rules.maxSpreadPct}|${riskLevel}|${mode}|${scanReasons.length}|${String(scanReasons[0]?.reason || '').slice(0, 48)}`;
   useEffect(() => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
+    const token = adminSessionToken();
     fetch('/api/v1/trading/agreement', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
@@ -711,7 +713,7 @@ export function TradingDeskPanel() {
   }, [ruleKey]);
 
   const tellBot = async () => {
-    const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+    const token = adminSessionToken();
     const res = await fetch('/api/v1/trading/agreement', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
@@ -723,7 +725,7 @@ export function TradingDeskPanel() {
   };
 
   const askBot = async () => {
-    const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+    const token = adminSessionToken();
     const res = await fetch('/api/v1/trading/agreement', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
@@ -803,7 +805,7 @@ export function TradingDeskPanel() {
   const reserve = Number(status?.reserve_xrp ?? (status?.balance != null && status?.spendable != null ? Number(status.balance) - Number(status.spendable) : NaN));
   const nextPayout = Math.max(0, xrpBal - Number(floorXrp || 0)) * (Number(sweepPct) || 0) / 100;
   const chooseProceeds = async (choice: 'leave' | 'rollback') => {
-    const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+    const token = adminSessionToken();
     const res = await fetch('/api/v1/trading/sweep', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
@@ -822,7 +824,7 @@ export function TradingDeskPanel() {
 
   const sweepNow = async () => {
     setSweeping(true);
-    const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+    const token = adminSessionToken();
     try {
       const res = await fetch('/api/v1/trading/sweep', {
         method: 'POST',
@@ -1122,7 +1124,7 @@ export function TradingDeskPanel() {
                 setRules(next);
                 saveToServer({ min24hMove: next.min24hMove, minVolumePace: next.minVolumePace, maxSpreadPct: next.maxSpreadPct });
                 setVote('up');
-                const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+                const token = adminSessionToken();
                 const res = await fetch('/api/v1/trading/agreement', {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
@@ -1142,7 +1144,7 @@ export function TradingDeskPanel() {
               };
               const reject = () => {
                 setVote('down');
-                const token = localStorage.getItem('adminToken') || 'temp-admin-token';
+                const token = adminSessionToken();
                 fetch('/api/v1/trading/suggestions', {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
@@ -1235,14 +1237,14 @@ export function TradingDeskPanel() {
           <div className="text-base text-cyan-100 space-y-2">
             <div>Sweep {sweepPct}% of excess over {floorXrp} XRP</div>
             <div className="flex items-center gap-2">
-              <input type="range" min={0} max={100} value={sweepPct} disabled={controlsLocked} onChange={(e) => { const v = Number(e.target.value); setSweepPct(v); postControl('sweep_pct', v, { sweepPct: v }); saveToServer({ sweepPct: v }); sendPlayback({ sweepPct: v }); fetch('/api/v1/trading/sweep', { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + (localStorage.getItem('adminToken') || 'temp-admin-token') }, body: JSON.stringify({ pct: v }) }).catch(() => {}); }} className="flex-1 disabled:opacity-40" />
+              <input type="range" min={0} max={100} value={sweepPct} disabled={controlsLocked} onChange={(e) => { const v = Number(e.target.value); setSweepPct(v); postControl('sweep_pct', v, { sweepPct: v }); saveToServer({ sweepPct: v }); sendPlayback({ sweepPct: v }); fetch('/api/v1/trading/sweep', { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + (adminSessionToken()) }, body: JSON.stringify({ pct: v }) }).catch(() => {}); }} className="flex-1 disabled:opacity-40" />
               <span className="w-10">{sweepPct}%</span>
             </div>
             <div className="grid grid-cols-2 gap-3 mt-3">
               <label className="flex flex-col gap-1">
                 <span className="text-sm text-cyan-200">Floor</span>
                 <div className="flex items-center gap-2">
-                  <input type="number" min={0} value={floorXrp} disabled={controlsLocked} onChange={(e) => { const v = Number(e.target.value); setFloorXrp(v); postControl('floor_xrp', v, { floorXrp: v }); saveToServer({ floorXrp: v }); sendPlayback({ floorXrp: v }); fetch('/api/v1/trading/sweep', { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + (localStorage.getItem('adminToken') || 'temp-admin-token') }, body: JSON.stringify({ floor: v }) }).catch(() => {}); }} className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base text-white disabled:opacity-40" />
+                  <input type="number" min={0} value={floorXrp} disabled={controlsLocked} onChange={(e) => { const v = Number(e.target.value); setFloorXrp(v); postControl('floor_xrp', v, { floorXrp: v }); saveToServer({ floorXrp: v }); sendPlayback({ floorXrp: v }); fetch('/api/v1/trading/sweep', { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + (adminSessionToken()) }, body: JSON.stringify({ floor: v }) }).catch(() => {}); }} className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base text-white disabled:opacity-40" />
                   <span className="text-cyan-200 text-sm">XRP</span>
                 </div>
               </label>

@@ -1,16 +1,9 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { createHash } from 'crypto';
+import { hashAdminPassword, isAdmin, safeEqual } from '@/lib/desk/auth';
 
-const DEFAULT_EMAIL = 'Cortlandblackstone@gmail.com';
-
-function hashPassword(password: string) {
-  return createHash('sha256').update('dcp:' + password).digest('hex');
-}
-
-function isAdmin(request: Request) {
-  const auth = request.headers.get('authorization');
-  return auth === 'Bearer temp-admin-token';
+function adminEmail() {
+  return (process.env.ADMIN_EMAIL || 'Cortlandblackstone@gmail.com').trim();
 }
 
 export async function POST(request: Request) {
@@ -21,25 +14,27 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'New password must be at least 8 characters' }, { status: 400 });
     }
 
-    let user = await prisma.user.findUnique({ where: { email: DEFAULT_EMAIL } });
+    const email = adminEmail();
+    let user = await prisma.user.findUnique({ where: { email } });
     if (!user) {
       user = await prisma.user.create({
-        data: { email: DEFAULT_EMAIL, passwordHash: 'temp' },
+        data: { email, passwordHash: 'temp' },
       });
     }
 
+    const current = String(currentPassword || '');
     const hasRealHash = user.passwordHash && user.passwordHash !== 'temp';
     if (hasRealHash) {
-      if (user.passwordHash !== hashPassword(currentPassword || '')) {
+      if (!safeEqual(user.passwordHash, hashAdminPassword(current))) {
         return NextResponse.json({ error: 'Current password is wrong' }, { status: 401 });
       }
-    } else if (currentPassword !== '1234567') {
+    } else if (!process.env.ADMIN_PASSWORD || !safeEqual(current, process.env.ADMIN_PASSWORD)) {
       return NextResponse.json({ error: 'Current password is wrong' }, { status: 401 });
     }
 
     await prisma.user.update({
       where: { id: user.id },
-      data: { passwordHash: hashPassword(newPassword) },
+      data: { passwordHash: hashAdminPassword(newPassword) },
     });
 
     return NextResponse.json({ ok: true });

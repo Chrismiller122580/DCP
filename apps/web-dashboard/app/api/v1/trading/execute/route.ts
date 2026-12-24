@@ -6,24 +6,13 @@ import { botRulesFromReasons, decodeCurrency, num as deskNum, scanFails, stricte
 import { savedMaxSpreadPct, spreadFailMessage, spreadOverCap } from '@/lib/trading/spreadCap';
 import { spreadPct } from '@/lib/desk/market';
 import { accountInfo, loadMarket } from '@/lib/desk/rpc';
-import { validate, rejectPayment, TRADING_WALLET, MIN_TRADE_XRP, MAX_TRADE_XRP, type SignRequest } from '@/lib/signer/rules';
+import { validate, rejectPayment, TRADING_WALLET, MIN_TRADE_XRP, MAX_TRADE_XRP, type SignRequest, dropsToXrp, offerCreateBuyXrp, validateOfferCreateBuySize } from '@/lib/signer/rules';
 import { prisma } from '@/lib/prisma';
 import { decryptSeed, type KeyEnvelope } from '@/lib/signer/key';
+import { isAdmin, requireAdmin } from '@/lib/desk/auth';
 import { alignedCooldownHours, alignedMaxHoldings, LEVEL5, maxOpenSlots } from '@/lib/desk/rules';
 import { evaluateSellGuard, sellGuardRejectBody } from '@/lib/desk/sellGuard';
 import { spendableXrp } from '@/lib/desk/pnl';
-
-function isAdmin(request: Request) {
-  const auth = request.headers.get('authorization');
-  const adminKey = request.headers.get('x-admin-key');
-  const serverKey = process.env.ADMIN_API_KEY || process.env.NEXT_PUBLIC_ADMIN_API_KEY;
-  return auth === 'Bearer temp-admin-token' || (serverKey && adminKey === serverKey);
-}
-
-
-function dropsToXrp(field: unknown): number | null {
-  return typeof field === 'string' && /^[0-9]+$/.test(field) ? Number(field) / 1_000_000 : null;
-}
 
 function tokenAmount(field: unknown): { currency: string; issuer: string; value: number } | null {
   if (!field || typeof field !== 'object' || !('value' in field)) return null;
@@ -70,11 +59,19 @@ async function bestBid(currency: string, issuer: string): Promise<number | null>
 const ALLOWED = new Set(['OfferCreate', 'TrustSet']);
 
 export async function POST(request: Request) {
-  if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const auth = requireAdmin(request, '/api/v1/trading/execute', { audit: true });
+  if (!auth.ok) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const body = await request.json().catch(() => ({}));
   if (body.type === 'Payment' || body.TransactionType === 'Payment' || body.tx?.TransactionType === 'Payment') {
     return NextResponse.json(rejectPayment(), { status: 400 });
+  }
+
+  const txPreview = body.tx;
+  const buyXrp = offerCreateBuyXrp(txPreview);
+  if (buyXrp != null) {
+    const size = validateOfferCreateBuySize(txPreview);
+    if (!size.ok) return NextResponse.json({ ok: false, code: size.code, xrp: buyXrp }, { status: 400 });
   }
 
   const state = await getTrading('signer', { signingEnabled: false, mode: 'auto' });
@@ -83,7 +80,7 @@ export async function POST(request: Request) {
     source: body.source,
     mode: body.mode || state.mode || 'auto',
     token: body.token,
-    amountXrp: body.amountXrp,
+    amountXrp: buyXrp != null ? buyXrp : body.amountXrp,
     signingEnabled: state.signingEnabled === true,
   };
 

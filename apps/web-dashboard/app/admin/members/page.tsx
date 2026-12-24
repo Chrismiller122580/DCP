@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { AppHeader } from '@/components/app-header';
+import { adminSessionToken } from '@/lib/adminSession';
 
 type Member = { name: string; email: string; wallet: string; code: string; referredBy: string | null; createdAt: string };
 type View = { feePct: number; feeWallet: string; adminCode: string; joinUrl: string; xamanReady: boolean; xamanKeySet?: boolean; members: Member[] };
@@ -16,11 +17,11 @@ export default function MembersPage() {
   const [copied, setCopied] = useState(false);
 
   function headers() {
-    return { 'Content-Type': 'application/json', authorization: 'Bearer ' + (localStorage.getItem('adminToken') || 'temp-admin-token') };
+    return { 'Content-Type': 'application/json', authorization: 'Bearer ' + (adminSessionToken()) };
   }
 
   function load() {
-    fetch('/api/v1/public/join', { headers: { authorization: 'Bearer temp-admin-token' } })
+    fetch('/api/v1/public/join', { headers: { authorization: 'Bearer ' + adminSessionToken() } })
       .then((r) => r.json())
       .then((data) => {
         setView(data);

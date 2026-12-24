@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      authorization: 'Bearer temp-admin-token',
+      'x-admin-key': process.env.ADMIN_API_KEY || '',
     },
     body: JSON.stringify({ confirm: 'SWEEP_PROCEEDS' }),
   });

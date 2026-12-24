@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getTrading, setTrading } from '@/lib/tradingStore';
+import { isAdmin } from '@/lib/desk/auth';
 
 const WALLET = 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71';
 const FALLBACK = ['BEAR','BCHAMP','FUZZY','PHNIX','EVR','XAH','DROP','FARM','PHX','RLUSD','BTC','SOLO','CORE','CSC','VGB','ETH','ELS'];
@@ -16,13 +17,6 @@ async function marketNames() {
   } catch {
     return FALLBACK;
   }
-}
-
-function isAdmin(request: Request) {
-  const auth = request.headers.get('authorization') || '';
-  const adminKey = request.headers.get('x-admin-key');
-  const serverKey = process.env.ADMIN_API_KEY || process.env.NEXT_PUBLIC_ADMIN_API_KEY;
-  return auth === 'Bearer temp-admin-token' || (!!serverKey && (adminKey === serverKey || auth === 'Bearer ' + serverKey));
 }
 
 function clean(list: unknown) {
@@ -85,7 +79,6 @@ async function catalogFor(enabled: Set<string>, off: Set<string>) {
   catalog.sort((a, b) => Number(b.tradable) - Number(a.tradable) || a.token.localeCompare(b.token));
   return { lines, catalog };
 }
-
 
 function researchCommand(buy: string[], catalog: { token: string }[]) {
   const research = catalog.map((row) => row.token);

@@ -24,8 +24,8 @@ export default function AdminLoginPage() {
       });
       if (!res.ok) throw new Error('Invalid credentials');
       const data = await res.json();
-      // Store the temp token
-      localStorage.setItem('adminToken', data.token || 'temp-admin-token');
+      if (!data.token) throw new Error('Login did not return a session');
+      localStorage.setItem('adminToken', data.token);
       router.push('/admin');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Login failed');
@@ -69,7 +69,7 @@ export default function AdminLoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="input w-full"
-                  placeholder="Temporary password"
+                  placeholder="Admin password"
                   required
                 />
               </div>

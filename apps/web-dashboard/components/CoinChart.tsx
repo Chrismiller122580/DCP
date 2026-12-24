@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { adminSessionToken } from '@/lib/adminSession';
 
 type Point = { t: number; c: number };
 const RANGES = ['1h', '6h', '24h'] as const;
@@ -42,7 +43,7 @@ export function CoinChart({
     let gone = false;
     setLoading(true);
     setError('');
-    const auth = localStorage.getItem('adminToken') || 'temp-admin-token';
+    const auth = adminSessionToken();
     const q = new URLSearchParams({ symbol: token, range });
     if (issuer) q.set('issuer', issuer);
     fetch('/api/v1/trading/chart?' + q.toString(), { headers: { authorization: 'Bearer ' + auth } })

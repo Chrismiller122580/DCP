@@ -1,11 +1,6 @@
 import { NextResponse } from 'next/server';
 import { loadDesk, publicMember, publicService, saveDesk, validWallet } from '@/lib/publicDesk';
-
-function isAdmin(request: Request) {
-  const auth = request.headers.get('authorization') || '';
-  const serverKey = process.env.ADMIN_API_KEY || process.env.NEXT_PUBLIC_ADMIN_API_KEY;
-  return auth === 'Bearer temp-admin-token' || (!!serverKey && auth === 'Bearer ' + serverKey);
-}
+import { isAdmin } from '@/lib/desk/auth';
 
 export async function GET() {
   const desk = await loadDesk();

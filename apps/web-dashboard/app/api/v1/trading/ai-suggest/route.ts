@@ -1,14 +1,8 @@
 import { NextResponse } from 'next/server';
-
-function allowed(request: Request) {
-  const auth = request.headers.get('authorization') || '';
-  const adminKey = request.headers.get('x-admin-key');
-  const serverKey = process.env.ADMIN_API_KEY || process.env.NEXT_PUBLIC_ADMIN_API_KEY;
-  return auth === 'Bearer temp-admin-token' || (!!serverKey && (adminKey === serverKey || auth === 'Bearer ' + serverKey));
-}
+import { isAdmin } from '@/lib/desk/auth';
 
 export async function POST(request: Request) {
-  if (!allowed(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const key = process.env.DCP_XAI_API_KEY;
   if (!key) return NextResponse.json({ error: 'DCP_XAI_API_KEY not set' }, { status: 500 });

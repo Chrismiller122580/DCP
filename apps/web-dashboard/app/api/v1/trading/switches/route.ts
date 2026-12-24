@@ -1,11 +1,6 @@
 import { NextResponse } from 'next/server';
 import { loadSwitches, saveSwitches } from '@/lib/trading/switches';
-
-function isAdmin(request: Request) {
-  const auth = request.headers.get('authorization') || '';
-  const serverKey = process.env.ADMIN_API_KEY || process.env.NEXT_PUBLIC_ADMIN_API_KEY;
-  return auth === 'Bearer temp-admin-token' || (!!serverKey && auth === 'Bearer ' + serverKey);
-}
+import { isAdmin } from '@/lib/desk/auth';
 
 export async function GET(request: Request) {
   if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

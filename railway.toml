@@ -12,7 +12,8 @@
 #      API_URL=https://<your-api>.up.railway.app
 #      NEXT_PUBLIC_API_URL=
 #      NEXT_PUBLIC_API_ORIGIN=https://<your-api>.up.railway.app
-#      NEXT_PUBLIC_ADMIN_API_KEY=<same as ADMIN_API_KEY>
+#      ADMIN_API_KEY, ADMIN_EMAIL, ADMIN_PASSWORD, and ADMIN_SESSION_SECRET stay server-side.
+#      Do not set NEXT_PUBLIC_ADMIN_API_KEY.
 
 [build]
 builder = "DOCKERFILE"
