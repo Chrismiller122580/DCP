@@ -1,6 +1,6 @@
 export const TRADING_WALLET = 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71';
 export const MIN_TRADE_XRP = 25;
-export const MAX_TRADE_XRP = 500;
+export const MAX_TRADE_XRP = 400;
 export const STABLECOINS = new Set(['USDC', 'USDT', 'USD', 'CNY']);
 
 export type SignRequest = {

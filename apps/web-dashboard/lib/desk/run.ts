@@ -16,7 +16,7 @@ import { feeAwareUnrealized, spendableXrp } from './pnl';
 import { attachLedgerEntryTimes, heldSet, normalizeClosed, normalizeOpen } from './positions';
 import { dailyRealizedPnl } from './realized';
 import { accountInfo, accountLines, loadMarket } from './rpc';
-import { LEVEL5 } from './rules';
+import { LEVEL5, maxOpenSlots } from './rules';
 import { scanUniverse } from './scan';
 import { savedMaxSpreadPct } from '@/lib/trading/spreadCap';
 import type { ClosedPosition, DeskDecision, DeskEvent, OpenPosition, RealizedFill, ScanRow } from './types';
@@ -179,8 +179,9 @@ export async function runDeskCycle(): Promise<DeskDecision> {
       events.push({ type: 'goal_alert', at: iso(now), detail: { netPnl, goalTarget } });
     }
   }
-  if (open.length >= LEVEL5.maxOpenPositions) {
-    globalBlocks.push(`open positions ${open.length} >= max ${LEVEL5.maxOpenPositions}`);
+  const slotCap = maxOpenSlots(spendable, buyLimits?.maxHoldings);
+  if (open.length >= slotCap) {
+    globalBlocks.push(`open positions ${open.length} >= max ${slotCap}`);
   }
   if (size < LEVEL5.minTradeXrp) {
     globalBlocks.push(`min trade size: planned ${size.toFixed(2)} XRP < ${LEVEL5.minTradeXrp} XRP`);
@@ -246,6 +247,7 @@ export async function runDeskCycle(): Promise<DeskDecision> {
       scan: scanned.rows,
       globalBlocks,
       mode,
+      maxOpen: slotCap,
     });
     events.push({ type: 'panel_press', at: iso(now), detail: { action: panelReq.action, value: panelReq.value, result: panel.result } });
   }
@@ -341,6 +343,10 @@ async function maybeExecuteLive(opts: {
         xrp,
         tokens: fmtTok(pos.qty),
         source: 'desk_exit_rule',
+        exitReason: due.exitTriggers,
+        costBasisXrp: pos.costBasisXrp,
+        qty: pos.qty,
+        stopLossPrice: pos.stopLossPrice,
       });
       submitted = submitted || !!result.ok;
       if (result.ok) events.push({ type: 'sell_fill', at: iso(), detail: { token: pos.token, hash: result.hash, why: due.exitTriggers } });

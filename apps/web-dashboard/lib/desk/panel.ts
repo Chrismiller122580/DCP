@@ -45,11 +45,13 @@ export function evaluatePanel(opts: {
   scan: ScanRow[];
   globalBlocks: string[];
   mode: 'shadow' | 'live';
+  maxOpen?: number;
 }): Record<string, unknown> {
   const { req } = opts;
+  const maxOpen = opts.maxOpen ?? LEVEL5.maxOpenPositions;
   if (req.action === 'buy') {
-    if (opts.openCount >= LEVEL5.maxOpenPositions) {
-      return { ok: false, action: 'buy', result: `open positions ${opts.openCount} >= max ${LEVEL5.maxOpenPositions}` };
+    if (opts.openCount >= maxOpen) {
+      return { ok: false, action: 'buy', result: `open positions ${opts.openCount} >= max ${maxOpen}` };
     }
     if (opts.globalBlocks.length) {
       return { ok: false, action: 'buy', result: opts.globalBlocks.join('; ') };

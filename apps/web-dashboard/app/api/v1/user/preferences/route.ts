@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getTrading, setTrading } from '@/lib/tradingStore';
 import { isAdmin } from '@/lib/desk/auth';
+import { alignedCooldownHours, alignedMaxHoldings } from '@/lib/desk/rules';
 
 const DEFAULT_EMAIL = 'Cortlandblackstone@gmail.com';
 
@@ -47,17 +48,21 @@ async function withLimits(prefs: any) {
   const minVolumePace = Number(limits?.minVolumePace);
   const maxDrawdownPct = Number(limits?.maxDrawdownPct);
   const maxSpreadPct = Number(limits?.maxSpreadPct);
-  const allowed = [0, 3, 6, 12, 24];
-  const cooldownHours = allowed.includes(Number(limits?.cooldownHours)) ? Number(limits.cooldownHours) : 6;
+  const cooldownHours = alignedCooldownHours(limits?.cooldownHours);
   return {
     ...prefs,
     minPoolXrp: Number.isFinite(minPoolXrp) ? minPoolXrp : 10000,
-    maxHoldings: Number.isFinite(maxHoldings) ? maxHoldings : 3,
+    maxHoldings: alignedMaxHoldings(Number.isFinite(maxHoldings) ? maxHoldings : undefined),
     min24hMove: Number.isFinite(min24hMove) ? min24hMove : prefs.min24hMove,
     minVolumePace: Number.isFinite(minVolumePace) ? minVolumePace : prefs.minVolumePace,
     maxDrawdownPct: Number.isFinite(maxDrawdownPct) ? maxDrawdownPct : prefs.maxDrawdownPct,
     maxSpreadPct: Number.isFinite(maxSpreadPct) ? maxSpreadPct : prefs.maxSpreadPct,
     cooldownHours,
+    cooldownAfterStopHours: 0,
+    maxOpenPositions: 4,
+    maxOpenPositionsFifthSlot: 5,
+    fifthSlotSpendableXrp: 600,
+    maxPositionXrp: 400,
   };
 }
 
