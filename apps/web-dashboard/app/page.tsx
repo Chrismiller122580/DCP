@@ -48,7 +48,7 @@ export default function HomePage() {
                 </Link>
               </div>
               <p className="mt-6 text-sm text-zinc-500">
-                New here? The setup walkthrough is on the desk. It takes a few minutes.
+                New here? Open a desk first. The setup walkthrough appears after you sign in.
               </p>
             </div>
           </div>
@@ -82,7 +82,7 @@ export default function HomePage() {
                 </p>
               </div>
               <Link href="/trade" className="btn btn-primary text-base px-8 py-3">
-                Start the tutorial
+                Open a desk
               </Link>
             </div>
           </div>
