@@ -1,17 +1,22 @@
 # XRP Trading Desk Integration
 
-## Temporary Admin Login
-Email: Cortlandblackstone@gmail.com
-Password: `<set-in-admin-profile>`
+## Admin Login
+POST `/api/admin/auth/login`
+```
+{ "email": "<ADMIN_EMAIL>", "password": "<ADMIN_PASSWORD>" }
+```
 
-**Change this password immediately after first login.** The previous temporary password is no longer documented here.
+The server returns an HMAC-signed session token. Send it as `Authorization: Bearer <session>` on trading and admin endpoints.
 
-POST /admin/auth/login
-{ "email": "Cortlandblackstone@gmail.com", "password": "<admin-password>" }
+Automated desk clients authenticate with the `x-admin-key` header matching the server-side `ADMIN_API_KEY`. Do not put `ADMIN_API_KEY` in `NEXT_PUBLIC_*` variables or the browser bundle.
 
-Returns a temporary token. Use `Authorization: Bearer temp-admin-token` on trading endpoints.
+Required server env:
+- `ADMIN_API_KEY`
+- `ADMIN_EMAIL`
+- `ADMIN_PASSWORD`
+- `ADMIN_SESSION_SECRET` (optional; falls back to `ADMIN_API_KEY`)
 
-## Endpoints (protected by AdminGuard)
+## Endpoints (admin session or `x-admin-key`)
 - GET  /v1/trading/status
 - POST /v1/trading/mode     { autoTrade: boolean }
 - POST /v1/trading/risk     { risk: "high" | "low" }
@@ -33,6 +38,8 @@ Returns a temporary token. Use `Authorization: Bearer temp-admin-token` on tradi
 Set TRADING_WALLET_SEED in the environment for the trading wallet only.
 The bot never sees the seed. DCP signs and submits.
 
+`/api/v1/trading/execute` derives buy size from the XRPL `OfferCreate` `TakerGets` drops and rejects buys under 25 XRP.
+
 ## Dashboard
 Add <TradingDeskPanel /> to the admin section of the Next.js dashboard.
-Login form can post to /admin/auth/login.
+Login form posts to `/api/admin/auth/login`.

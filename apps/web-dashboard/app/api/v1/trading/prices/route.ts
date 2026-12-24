@@ -1,18 +1,11 @@
 import { NextResponse } from 'next/server';
 import { getTrading, setTrading } from '@/lib/tradingStore';
+import { isAdmin } from '@/lib/desk/auth';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 const WALLET = 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71';
-
-function isAdmin(request: Request) {
-  const auth = request.headers.get('authorization') || '';
-  const token = new URL(request.url).searchParams.get('token') || '';
-  const adminKey = request.headers.get('x-admin-key');
-  const serverKey = process.env.ADMIN_API_KEY || process.env.NEXT_PUBLIC_ADMIN_API_KEY;
-  return auth === 'Bearer temp-admin-token' || token === 'temp-admin-token' || (!!serverKey && (adminKey === serverKey || token === serverKey || auth === 'Bearer ' + serverKey));
-}
 
 function decodeCurrency(c: string) {
   if (!c || c.length <= 3) return c;

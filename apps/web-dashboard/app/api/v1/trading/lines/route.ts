@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isAdmin } from '@/lib/desk/auth';
 
 const WALLET = 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71';
 
@@ -10,7 +11,8 @@ function decodeCurrency(c: string) {
   } catch { return c; }
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   try {
     const res = await fetch('https://xrplcluster.com', {
       method: 'POST',

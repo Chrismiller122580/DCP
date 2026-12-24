@@ -1,6 +1,7 @@
+import { adminSessionToken } from '@/lib/adminSession';
 export async function sendPlayback(partial: Record<string, any> = {}) {
   try {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
+    const token = adminSessionToken();
     // Load current prefs so the snapshot is complete
     let prefs: any = {};
     try {

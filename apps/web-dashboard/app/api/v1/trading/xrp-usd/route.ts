@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
+import { isAdmin } from '@/lib/desk/auth';
 
-export async function GET() {
+export async function GET(request: Request) {
+  if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   try {
     const res = await fetch('https://api.kraken.com/0/public/Ticker?pair=XRPUSD', { cache: 'no-store' });
     const data = await res.json();

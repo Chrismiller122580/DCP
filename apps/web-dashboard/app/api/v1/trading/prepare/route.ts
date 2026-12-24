@@ -1,15 +1,10 @@
 import { NextResponse } from 'next/server';
 import { getTrading, setTrading } from '@/lib/tradingStore';
-
-function isAdmin(request: Request) {
-  const auth = request.headers.get('authorization');
-  const adminKey = request.headers.get('x-admin-key');
-  const serverKey = process.env.ADMIN_API_KEY || process.env.NEXT_PUBLIC_ADMIN_API_KEY;
-  return auth === 'Bearer temp-admin-token' || (serverKey && adminKey === serverKey);
-}
+import { isAdmin, requireAdmin } from '@/lib/desk/auth';
 
 export async function POST(request: Request) {
-  if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const auth = requireAdmin(request, '/api/v1/trading/prepare', { audit: true });
+  if (!auth.ok) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const body = await request.json().catch(() => ({}));
   const universe = await getTrading('universe', null);
   const names = Array.isArray(universe?.tokens) ? universe.tokens : [];

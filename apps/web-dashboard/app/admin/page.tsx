@@ -4,8 +4,11 @@ import React, { useEffect, useState } from 'react';
 import { AppHeader } from '@/components/app-header';
 import { apiFetch } from '@/lib/api';
 import { TradingDeskPanel } from '@/components/TradingDeskPanel';
+import { adminSessionToken } from '@/lib/adminSession';
 
-const DEFAULT_ADMIN_KEY = process.env.NEXT_PUBLIC_ADMIN_API_KEY || 'dcp_admin_dev_key_1234567890';
+function adminHeaders() {
+  return { authorization: 'Bearer ' + adminSessionToken() };
+}
 
 interface Merchant {
   id: string;
@@ -31,7 +34,6 @@ interface WebhookDelivery {
 }
 
 export default function AdminPortalPage() {
-  const [adminKey, setAdminKey] = useState(DEFAULT_ADMIN_KEY);
   const [merchants, setMerchants] = useState<Merchant[]>([]);
   const [deliveries, setDeliveries] = useState<WebhookDelivery[]>([]);
   const [loading, setLoading] = useState(false);
@@ -48,8 +50,8 @@ export default function AdminPortalPage() {
     setError(null);
     try {
       const [m, d] = await Promise.all([
-        apiFetch('/v1/admin/merchants', { adminKey, headers: { authorization: 'Bearer ' + (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token') } }),
-        apiFetch('/v1/admin/webhook-deliveries?limit=30', { adminKey, headers: { authorization: 'Bearer ' + (typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token') } }),
+        apiFetch('/v1/admin/merchants', { headers: adminHeaders() }),
+        apiFetch('/v1/admin/webhook-deliveries?limit=30', { headers: adminHeaders() }),
       ]);
       setMerchants(m);
       setDeliveries(d);
@@ -70,7 +72,7 @@ export default function AdminPortalPage() {
     try {
       const created = await apiFetch('/v1/admin/merchants', {
         method: 'POST',
-        adminKey,
+        headers: adminHeaders(),
         body: JSON.stringify({
           name: form.name,
           email: form.email,
@@ -92,7 +94,7 @@ export default function AdminPortalPage() {
     try {
       await apiFetch(`/v1/admin/merchants/${editId}`, {
         method: 'PATCH',
-        adminKey,
+        headers: adminHeaders(),
         body: JSON.stringify(editForm),
       });
       setEditId(null);
@@ -108,7 +110,7 @@ export default function AdminPortalPage() {
     try {
       const result = await apiFetch(`/v1/admin/merchants/${id}/rotate-key`, {
         method: 'POST',
-        adminKey,
+        headers: adminHeaders(),
       });
       setNewKey(result.apiKey);
       await load();
@@ -144,12 +146,6 @@ export default function AdminPortalPage() {
           {showMerchants && (
             <>
               <div className="dcp-api-panel flex flex-wrap items-center gap-3 mb-8">
-                <span className="stat-label">X-Admin-Key</span>
-                <input
-                  className="input flex-1 min-w-[280px] mono text-xs"
-                  value={adminKey}
-                  onChange={(e) => setAdminKey(e.target.value)}
-                />
                 <button className="btn btn-secondary text-xs" onClick={load} disabled={loading}>
                   {loading ? 'Loading…' : 'Refresh'}
                 </button>

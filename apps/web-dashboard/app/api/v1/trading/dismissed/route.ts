@@ -1,13 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getTrading, setTrading } from '@/lib/tradingStore';
+import { isAdmin } from '@/lib/desk/auth';
 
 const DAY = 24 * 60 * 60 * 1000;
-
-function isAdmin(request: Request) {
-  const auth = request.headers.get('authorization') || '';
-  const serverKey = process.env.ADMIN_API_KEY || process.env.NEXT_PUBLIC_ADMIN_API_KEY;
-  return auth === 'Bearer temp-admin-token' || (!!serverKey && auth === 'Bearer ' + serverKey);
-}
 
 function fresh(rows: { token?: string; at?: string }[]) {
   const now = Date.now();

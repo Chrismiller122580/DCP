@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { AppHeader } from '@/components/app-header';
+import { adminSessionToken } from '@/lib/adminSession';
 
 const RANGES = [
   { id: '3h', label: '3h', ms: 3 * 60 * 60 * 1000 },
@@ -65,7 +66,7 @@ export default function DataPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('adminToken') || 'temp-admin-token' : 'temp-admin-token';
+    const token = adminSessionToken();
     const load = () => {
       Promise.all([
         fetch('/api/v1/trading/activity', { headers: { authorization: 'Bearer ' + token } }).then(r => r.ok ? r.json() : null),

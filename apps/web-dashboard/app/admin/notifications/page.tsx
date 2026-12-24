@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { AppHeader } from '@/components/app-header';
 import { subscribePhone } from '@/lib/phonePush';
+import { adminSessionToken } from '@/lib/adminSession';
 
 type Notif = { title: string; body: string; at: string };
 
@@ -11,7 +12,7 @@ export default function NotificationsPage() {
   const [note, setNote] = useState('');
 
   function token() {
-    return localStorage.getItem('adminToken') || 'temp-admin-token';
+    return adminSessionToken();
   }
 
   function load() {

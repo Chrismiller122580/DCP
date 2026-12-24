@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getTrading, setTrading } from '@/lib/tradingStore';
+import { isAdmin } from '@/lib/desk/auth';
 
 const FALLBACK: any[] = [];
 
@@ -16,7 +17,8 @@ function sentAt(body: any) {
   return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const reasons = await getTrading('scan-reasons', FALLBACK);
   if (!Array.isArray(reasons)) return NextResponse.json([]);
   if (reasons.every((row) => row?.at)) return NextResponse.json(reasons);
@@ -29,6 +31,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const body = await request.json().catch(() => null);
   const incoming = rowsOf(body);
   if (!incoming) return NextResponse.json({ ok: false }, { status: 400 });

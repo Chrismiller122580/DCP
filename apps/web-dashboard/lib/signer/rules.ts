@@ -25,8 +25,8 @@ export function validate(req: SignRequest): { ok: true } | { ok: false; code: st
   }
 
   if (req.kind === 'entry') {
-    if (req.amountXrp != null && req.amountXrp < MIN_TRADE_XRP) return { ok: false, code: 'TRADE_TOO_SMALL' };
-    if (req.amountXrp != null && req.amountXrp > MAX_TRADE_XRP) return { ok: false, code: 'TRADE_TOO_LARGE' };
+    if (req.amountXrp == null || !(req.amountXrp >= MIN_TRADE_XRP)) return { ok: false, code: 'TRADE_TOO_SMALL' };
+    if (req.amountXrp > MAX_TRADE_XRP) return { ok: false, code: 'TRADE_TOO_LARGE' };
   }
 
   const entrySources = new Set(['desk_entry', 'panel_buy']);
@@ -43,4 +43,25 @@ export function validate(req: SignRequest): { ok: true } | { ok: false; code: st
 
 export function rejectPayment(): { ok: false; code: string } {
   return { ok: false, code: 'TX_TYPE_FORBIDDEN' };
+}
+
+export function dropsToXrp(field: unknown): number | null {
+  return typeof field === 'string' && /^[0-9]+$/.test(field) ? Number(field) / 1_000_000 : null;
+}
+
+/** Buy offers pay tokens and receive XRP in TakerGets (drops). */
+export function offerCreateBuyXrp(tx: { TransactionType?: string; TakerGets?: unknown; TakerPays?: unknown } | null | undefined): number | null {
+  if (!tx || tx.TransactionType !== 'OfferCreate') return null;
+  const getsXrp = dropsToXrp(tx.TakerGets);
+  if (getsXrp == null) return null;
+  if (!tx.TakerPays || typeof tx.TakerPays !== 'object') return null;
+  return getsXrp;
+}
+
+export function validateOfferCreateBuySize(tx: { TransactionType?: string; TakerGets?: unknown; TakerPays?: unknown } | null | undefined): { ok: true; amountXrp: number } | { ok: false; code: string } {
+  const amountXrp = offerCreateBuyXrp(tx);
+  if (amountXrp == null) return { ok: false, code: 'TRADE_SIZE_UNKNOWN' };
+  if (amountXrp < MIN_TRADE_XRP) return { ok: false, code: 'TRADE_TOO_SMALL' };
+  if (amountXrp > MAX_TRADE_XRP) return { ok: false, code: 'TRADE_TOO_LARGE' };
+  return { ok: true, amountXrp };
 }

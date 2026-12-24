@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isAdmin } from '@/lib/desk/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,13 +10,6 @@ const RANGES: Record<string, { path: string; query: string }> = {
 };
 
 const cache = new Map<string, { at: number; body: unknown }>();
-
-function isAdmin(request: Request) {
-  const auth = request.headers.get('authorization') || '';
-  const token = new URL(request.url).searchParams.get('token') || '';
-  const serverKey = process.env.ADMIN_API_KEY || process.env.NEXT_PUBLIC_ADMIN_API_KEY;
-  return auth === 'Bearer temp-admin-token' || token === 'temp-admin-token' || (!!serverKey && (auth === 'Bearer ' + serverKey || token === serverKey));
-}
 
 async function poolFor(symbol: string, issuer: string) {
   const url = 'https://api.geckoterminal.com/api/v2/search/pools?query=' + encodeURIComponent(symbol) + '&network=xrpl';

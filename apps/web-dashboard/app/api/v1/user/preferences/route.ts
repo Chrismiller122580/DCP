@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getTrading, setTrading } from '@/lib/tradingStore';
+import { isAdmin } from '@/lib/desk/auth';
 
 const DEFAULT_EMAIL = 'Cortlandblackstone@gmail.com';
 
@@ -19,12 +20,6 @@ const DEFAULT_PREFS = {
   floorLocked: false,
   riskLocked: false,
 };
-
-function isAdmin(request: Request) {
-  const auth = request.headers.get('authorization');
-  const adminKey = request.headers.get('x-admin-key');
-  return auth === 'Bearer temp-admin-token' || adminKey === process.env.NEXT_PUBLIC_ADMIN_API_KEY;
-}
 
 async function getOrCreateUser(email: string) {
   let user = await prisma.user.findUnique({ where: { email }, include: { preferences: true } });
