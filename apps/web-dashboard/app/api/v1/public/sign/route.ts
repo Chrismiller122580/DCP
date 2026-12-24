@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { loadDesk } from '@/lib/publicDesk';
+import { authenticateMember } from '@/lib/memberAuth';
 
 function hexMemo(text: string) {
   return Buffer.from(text, 'utf8').toString('hex').toUpperCase();
@@ -19,11 +19,10 @@ async function xaman(tx: object, key: string, secret: string) {
 }
 
 export async function POST(request: Request) {
-  const session = (request.headers.get('authorization') || '').replace('Bearer ', '');
   const body = await request.json().catch(() => ({}));
-  const desk = await loadDesk();
-  const member = desk.members.find((row) => row.token === session);
-  if (!member) return NextResponse.json({ error: 'Sign in again.' }, { status: 401 });
+  const auth = await authenticateMember(request, { allowLegacyToken: true });
+  if (!auth) return NextResponse.json({ error: 'Sign in again.' }, { status: 401 });
+  const { member, desk } = auth;
 
   const spend = Number(body.xrp);
   if (!(spend >= 1) || spend > 5000) return NextResponse.json({ error: 'Enter a trade from 1 to 5,000 XRP.' }, { status: 400 });

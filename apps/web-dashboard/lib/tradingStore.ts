@@ -2,6 +2,10 @@ import { prisma } from '@/lib/prisma';
 
 const memory = new Map<string, any>();
 
+export function resetTradingMemoryForTests() {
+  memory.clear();
+}
+
 export async function getTrading(key: string, fallback: any) {
   try {
     const row = await prisma.tradingState.findUnique({ where: { key } });

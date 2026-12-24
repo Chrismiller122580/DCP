@@ -1,16 +1,8 @@
 import { NextResponse } from 'next/server';
 import { loadDesk, publicMember, publicService, saveDesk, validWallet, type Member } from '@/lib/publicDesk';
 import { isAdmin } from '@/lib/desk/auth';
-
-function token() {
-  const alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';
-  return Array.from({ length: 32 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('');
-}
-
-function code() {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  return Array.from({ length: 6 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('');
-}
+import { randomCode, randomMemberId, randomToken } from '@/lib/ids';
+import { authenticateMember } from '@/lib/memberAuth';
 
 export async function POST(request: Request) {
   const body = await request.json().catch(() => ({}));
@@ -27,35 +19,37 @@ export async function POST(request: Request) {
   if (loggingIn) {
     const existing = desk.members.find((m) => m.wallet === wallet && m.email === email);
     if (!existing) return NextResponse.json({ error: 'No desk for that email and wallet. Open one first.' }, { status: 404 });
-    existing.token = token();
-    await saveDesk(desk);
-    return NextResponse.json({ member: { ...publicMember(existing), token: existing.token }, service: publicService(desk), returning: true });
+    return NextResponse.json({
+      error: 'Sign in with Xaman to prove you own this wallet.',
+      code: 'SIGNIN_REQUIRED',
+    }, { status: 401 });
   }
+
   const known = new Set([desk.adminCode.toUpperCase(), ...desk.members.map((m) => m.code.toUpperCase())]);
   const existing = desk.members.find((m) => m.wallet === wallet || m.email === email);
   if (existing) {
     if (existing.wallet !== wallet || existing.email !== email) {
       return NextResponse.json({ error: 'That email or wallet is already registered.' }, { status: 409 });
     }
-    existing.token = token();
-    existing.name = name;
-    await saveDesk(desk);
-    return NextResponse.json({ member: { ...publicMember(existing), token: existing.token }, service: publicService(desk), returning: true });
+    return NextResponse.json({
+      error: 'This desk already exists. Sign in with Xaman to open it again.',
+      code: 'SIGNIN_REQUIRED',
+    }, { status: 401 });
   }
   if (referredBy && !known.has(referredBy)) {
     return NextResponse.json({ error: 'That referral code is not valid.' }, { status: 400 });
   }
-  let own = code();
+  let own = randomCode();
   const used = new Set(desk.members.map((m) => m.code));
-  while (used.has(own) || own === desk.adminCode) own = code();
+  while (used.has(own) || own === desk.adminCode) own = randomCode();
   const member: Member = {
-    id: token().slice(0, 12),
+    id: randomMemberId(),
     name,
     email,
     wallet,
     code: own,
     referredBy: referredBy || null,
-    token: token(),
+    token: randomToken(),
     createdAt: new Date().toISOString(),
   };
   desk.members.unshift(member);
@@ -64,13 +58,11 @@ export async function POST(request: Request) {
 }
 
 export async function GET(request: Request) {
-  const auth = request.headers.get('authorization') || '';
   const desk = await loadDesk();
   if (isAdmin(request)) {
     return NextResponse.json({ ...publicService(desk), xamanKeySet: !!desk.xamanKey, members: desk.members.map(publicMember) });
   }
-  const session = auth.replace('Bearer ', '');
-  const member = desk.members.find((m) => m.token === session);
-  if (!member) return NextResponse.json({ error: 'Sign in again.' }, { status: 401 });
-  return NextResponse.json({ member: { ...publicMember(member), token: member.token }, service: publicService(desk) });
+  const auth = await authenticateMember(request, { allowLegacyToken: true });
+  if (!auth) return NextResponse.json({ error: 'Sign in again.' }, { status: 401 });
+  return NextResponse.json({ member: { ...publicMember(auth.member), token: auth.member.token }, service: publicService(desk) });
 }

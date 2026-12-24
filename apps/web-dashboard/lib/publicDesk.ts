@@ -1,5 +1,6 @@
 import { getTrading, setTrading } from '@/lib/tradingStore';
 import { TRADING_WALLET } from '@/lib/signer/rules';
+import { randomCode } from '@/lib/ids';
 
 export type Member = {
   id: string;
@@ -24,10 +25,7 @@ export type ServiceConfig = {
 const KEY = 'public-desk';
 
 function code(len = 6) {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let out = '';
-  for (let i = 0; i < len; i++) out += alphabet[Math.floor(Math.random() * alphabet.length)];
-  return out;
+  return randomCode(len);
 }
 
 export function validWallet(value: string) {

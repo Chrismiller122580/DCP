@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test lib/desk/*.test.ts lib/signer/*.test.ts"
+    "test": "DATABASE_URL=${DATABASE_URL:-postgresql://postgres:postgres@localhost:5432/dcp?schema=public} node --import tsx --test lib/desk/*.test.ts lib/signer/*.test.ts lib/*.test.ts"
   },
   "dependencies": {
     "@dcp/core": "*",

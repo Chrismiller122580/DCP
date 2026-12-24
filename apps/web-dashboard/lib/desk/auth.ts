@@ -117,11 +117,17 @@ export function isAdmin(request: Request): boolean {
   return authenticateAdmin(request).ok;
 }
 
+function isProductionRuntime(): boolean {
+  return process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production';
+}
+
 export function isCronAuthorized(request: Request): boolean {
-  const auth = request.headers.get('authorization');
+  const auth = request.headers.get('authorization') || '';
   const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret && auth !== `Bearer ${cronSecret}`) return false;
-  return true;
+  if (!cronSecret) {
+    return !isProductionRuntime();
+  }
+  return safeEqual(auth, `Bearer ${cronSecret}`);
 }
 
 export function clientIp(request: Request): string {
