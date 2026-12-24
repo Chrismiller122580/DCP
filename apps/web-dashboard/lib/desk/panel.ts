@@ -35,7 +35,10 @@ export function parsePanel(raw: unknown): PanelRequest | null {
   if (!actionRaw) return null;
   let action = actionRaw.trim().toLowerCase().replace(/[\s-]+/g, '_');
   action = ALIAS[action] || action;
-  const value = body.value == null ? null : String(typeof body.value === 'object' ? (body.value as { token?: string }).token || '' : body.value).trim();
+  const namedToken = typeof body.token === 'string' ? body.token.trim() : '';
+  const parsedValue = body.value == null ? '' : String(typeof body.value === 'object' ? (body.value as { token?: string }).token || '' : body.value).trim();
+  const sellAction = action === 'sell' || action === 'sell_now';
+  const value = sellAction ? (namedToken || parsedValue) : parsedValue;
   return { action, value: value || null, pending: body.pending !== false, raw: body };
 }
 
@@ -74,7 +77,10 @@ export function evaluatePanel(opts: {
     };
   }
   if (req.action === 'sell' || req.action === 'sell_now') {
-    return { ok: true, action: req.action, token: req.value, shadow: opts.mode === 'shadow', result: `prepare sell ${req.value || 'open position'}` };
+    if (!req.value) {
+      return { ok: false, action: req.action, result: 'sell needs the token from that open position' };
+    }
+    return { ok: true, action: req.action, token: req.value, shadow: opts.mode === 'shadow', result: `prepare sell ${req.value}` };
   }
   if (req.action === 'move_stop_be') {
     return { ok: true, action: req.action, token: req.value, result: `move stop to break-even for ${req.value || 'open position'}` };
