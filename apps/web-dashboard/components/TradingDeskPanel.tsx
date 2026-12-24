@@ -5,6 +5,16 @@ import { CoinChart } from '@/components/CoinChart';
 import { TradeBanner } from './TradeBanner';
 import { subscribePhone } from '@/lib/phonePush';
 import { adminSessionToken } from '@/lib/adminSession';
+import {
+  isOpenTradePosition,
+  isSellPending,
+  openTradePositions,
+  positionKey,
+  positionToken,
+  sellRequestFor,
+  type DeskPosition,
+  type SellAction,
+} from '@/lib/desk/openPositions';
 
 
 type ScanRow = { token?: string; passed?: boolean; reason?: string };
@@ -153,6 +163,7 @@ export function TradingDeskPanel() {
   const [status, setStatus] = useState<any>(null);
   const [signLink, setSignLink] = useState<any>(null);
   const [preparing, setPreparing] = useState(false);
+  const [sellingKeys, setSellingKeys] = useState<Record<string, boolean>>({});
   const [chart, setChart] = useState<any>(null);
   const [sweeping, setSweeping] = useState(false);
   const [showWallet, setShowWallet] = useState(false);
@@ -578,6 +589,26 @@ export function TradingDeskPanel() {
     return res;
   };
 
+  const sellPosition = async (position: DeskPosition, action: SellAction) => {
+    const req = sellRequestFor(position, action);
+    if (!req) return;
+    const key = positionKey(position);
+    setSellingKeys((prev) => ({ ...prev, [key]: true }));
+    try {
+      await postControl(req.action, req.value, req.extra);
+      if (action === 'sell') {
+        setBuyNote(`Sell ${req.value} sent to the bot.`);
+        notify('Sell sent', req.value);
+      }
+    } finally {
+      setSellingKeys((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+    }
+  };
+
   const queueBuy = async (symbol?: string) => {
     setPreparing(true);
     setBuyNote(symbol ? `Checking ${symbol} against the desk and the bot…` : 'Checking the book…');
@@ -946,16 +977,19 @@ export function TradingDeskPanel() {
         ))}
       </div>
 
-      {positions.filter((p) => p?.status === 'open' || Math.abs(Number(p?.amount)) > 0).map((p) => {
+      {openTradePositions(positions).map((p) => {
         const tradePnl = Number(p.pnl);
         const down = Number.isFinite(tradePnl) && tradePnl < 0;
         const exitAt = p.time_stop_utc ? new Date(p.time_stop_utc).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+        const cardKey = positionKey(p);
+        const cardToken = positionToken(p);
+        const selling = isSellPending(sellingKeys, p);
         return (
-          <div key={p.token} className="rounded-xl border border-cyan-900/40 bg-black/30 px-3 py-3 mb-3">
+          <div key={cardKey} className="rounded-xl border border-cyan-900/40 bg-black/30 px-3 py-3 mb-3">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="text-xs tracking-widest text-cyan-300">OPEN</div>
-                <div className="text-xl font-semibold text-white">{p.token}</div>
+                <div className="text-xl font-semibold text-white">{cardToken}</div>
               </div>
               <div className={`text-xl font-semibold ${down ? 'text-red-300' : 'text-emerald-400'}`}>
                 {Number.isFinite(tradePnl) ? `${tradePnl >= 0 ? '+' : ''}${tradePnl.toFixed(2)} XRP` : '—'}
@@ -970,7 +1004,16 @@ export function TradingDeskPanel() {
             {exitAt && <div className="text-xs text-cyan-200/70 mt-2">Timer {exitAt}. A loss is held unless the stop is hit.</div>}
             <div className="flex flex-wrap gap-2 mt-3">
               <button type="button" onClick={() => setChart(p)} className={btnSecondary}>Chart</button>
-              <button type="button" disabled={preparing} onClick={() => { setPreparing(true); postControl('sell', p.token, { token: p.token, side: 'sell' }).finally(() => setPreparing(false)); setBuyNote(`Sell ${p.token} sent to the bot.`); notify('Sell sent', p.token); }} className={btn}>Sell {p.token}</button>
+              <button
+                type="button"
+                data-token={cardToken}
+                data-position-key={cardKey}
+                disabled={selling}
+                onClick={() => { void sellPosition(p, 'sell'); }}
+                className={btn}
+              >
+                {selling ? `Selling ${cardToken}…` : `Sell ${cardToken}`}
+              </button>
             </div>
           </div>
         );
@@ -1023,12 +1066,26 @@ export function TradingDeskPanel() {
                   <span>{p.pnl}</span>
                 </div>
               )}
-              {p.token !== 'XRP' && Number(p.amount) > 0 && (
-                <div className="mt-1">
-                  <button onClick={() => postControl('sell_now', p.token)} className="text-red-400 mr-3 text-sm">Sell</button>
-                  <button onClick={() => postControl('move_stop_be', p.token)} className="text-cyan-400 text-sm">BE</button>
-                </div>
-              )}
+              {p.token !== 'XRP' && Number(p.amount) > 0 && (() => {
+                const held = positions.find((row) => positionToken(row).toUpperCase() === String(p.token || '').toUpperCase());
+                if (held && !isOpenTradePosition(held)) return null;
+                const target = held || p;
+                const selling = isSellPending(sellingKeys, target);
+                return (
+                  <div className="mt-1">
+                    <button
+                      type="button"
+                      data-token={positionToken(target)}
+                      disabled={selling}
+                      onClick={() => { void sellPosition(target, 'sell_now'); }}
+                      className="text-red-400 mr-3 text-sm disabled:opacity-50"
+                    >
+                      {selling ? 'Selling…' : 'Sell'}
+                    </button>
+                    <button onClick={() => postControl('move_stop_be', positionToken(target))} className="text-cyan-400 text-sm">BE</button>
+                  </div>
+                );
+              })()}
             </div>
           ))}
         </div>
