@@ -5,10 +5,13 @@ import { loadSwitches } from '@/lib/trading/switches';
 import { botRulesFromReasons, decodeCurrency, num as deskNum, scanFails, stricter, type DeskRules } from '@/lib/trading/moreXrp';
 import { savedMaxSpreadPct, spreadFailMessage, spreadOverCap } from '@/lib/trading/spreadCap';
 import { spreadPct } from '@/lib/desk/market';
-import { loadMarket } from '@/lib/desk/rpc';
+import { accountInfo, loadMarket } from '@/lib/desk/rpc';
 import { validate, rejectPayment, TRADING_WALLET, MIN_TRADE_XRP, MAX_TRADE_XRP, type SignRequest } from '@/lib/signer/rules';
 import { prisma } from '@/lib/prisma';
 import { decryptSeed, type KeyEnvelope } from '@/lib/signer/key';
+import { alignedCooldownHours, alignedMaxHoldings, LEVEL5, maxOpenSlots } from '@/lib/desk/rules';
+import { evaluateSellGuard, sellGuardRejectBody } from '@/lib/desk/sellGuard';
+import { spendableXrp } from '@/lib/desk/pnl';
 
 function isAdmin(request: Request) {
   const auth = request.headers.get('authorization');
@@ -148,9 +151,19 @@ export async function POST(request: Request) {
     if (positionFor(name)) {
       return NextResponse.json({ ok: false, code: 'ALREADY_HELD', token: name }, { status: 400 });
     }
-    const cap = Math.max(1, Math.min(12, Math.round(deskNum(limits?.maxHoldings, 3))));
+    if (getsXrp > MAX_TRADE_XRP) {
+      return NextResponse.json({ ok: false, code: 'TRADE_TOO_LARGE', token: name, xrp: getsXrp, maxTradeXrp: MAX_TRADE_XRP }, { status: 400 });
+    }
+    let spendable: number | null = null;
+    try {
+      const info = await accountInfo();
+      spendable = spendableXrp(info.balance, info.ownerCount);
+    } catch {
+      spendable = null;
+    }
+    const cap = maxOpenSlots(spendable, limits?.maxHoldings);
     if (open.length >= cap) {
-      return NextResponse.json({ ok: false, code: 'HOLDINGS_FULL', open: open.length, cap }, { status: 400 });
+      return NextResponse.json({ ok: false, code: 'HOLDINGS_FULL', open: open.length, cap, spendableXrp: spendable }, { status: 400 });
     }
     const ask = await bestAsk(paysToken.currency, paysToken.issuer);
     const limit = getsXrp / paysToken.value;
@@ -179,8 +192,15 @@ export async function POST(request: Request) {
     const cost = Number(held?.cost_basis_xrp);
     const slice = bag > 0 && cost > 0 ? cost * (getsToken.value / bag) : 0;
     const stop = Number(held?.stop_loss_price);
-    if (slice > 0 && paysXrp < slice * 0.995 && !(stop > 0 && limit <= stop * 1.005)) {
-      return NextResponse.json({ ok: false, code: 'SELL_BELOW_COST', token: nameOf(getsToken.currency), xrp: paysXrp, cost: slice, stop: stop > 0 ? stop : null }, { status: 400 });
+    const sell = evaluateSellGuard({
+      proceedsXrp: paysXrp,
+      costSliceXrp: slice,
+      limitPrice: limit,
+      stopLossPrice: stop > 0 ? stop : null,
+      body,
+    });
+    if (!sell.ok) {
+      return NextResponse.json(sellGuardRejectBody(nameOf(getsToken.currency), sell, stop > 0 ? stop : null), { status: 400 });
     }
   }
   if (tx.Account && tx.Account !== TRADING_WALLET) {
@@ -239,17 +259,37 @@ export async function GET(request: Request) {
     mode: state.mode || 'auto',
     objective: 'more_xrp',
     sellAtLoss: false,
+    boundedLossExits: {
+      defaultSellAtLoss: false,
+      requestFields: ['exitReason', 'exit_reason', 'reason', 'why', 'exitTriggers', 'metadata.exitReason', 'hardCap', 'ageHours'],
+      smartTimeStopReasons: ['smart_time_stop', 'time_stop'],
+      smartTimeStopMaxLossPct: LEVEL5.timeStopMaxLossPct,
+      hardCapReasons: ['smart_time_stop_24h_cap', 'time_stop_24h', 'hard_time_stop'],
+      stopLossReasons: ['stop_loss', 'stop'],
+      stopAndCapMaxLossPct: LEVEL5.stopAndCapMaxLossPct,
+      note: 'Pass a reasoned exit on POST /execute. Unreasoned sells below cost stay blocked. Smart time-stop may sell up to 2% below cost. 24h hard-cap and stop-loss may sell down to the 8% stop plus 3% exit slip.',
+    },
     sizeToFit: true,
-    sizeNote: 'If 500 XRP fails the 1.25% slippage cap or 2x fee coverage, send a smaller buy between the min and the max. Do not skip the name.',
+    sizeNote: 'If 400 XRP fails the 1.25% slippage cap or 2x fee coverage, send a smaller buy between the min and the max. Do not skip the name.',
     minTradeXrp: MIN_TRADE_XRP,
     maxTradeXrp: MAX_TRADE_XRP,
-    maxHoldings: num(limits?.maxHoldings, 3),
+    maxPositionXrp: LEVEL5.maxPositionXrp,
+    maxHoldings: alignedMaxHoldings(limits?.maxHoldings),
+    maxOpenPositions: LEVEL5.maxOpenPositions,
+    maxOpenPositionsFifthSlot: LEVEL5.maxOpenPositionsFifthSlot,
+    fifthSlotSpendableXrp: LEVEL5.fifthSlotSpendableXrp,
+    stopLossPct: LEVEL5.stopLossPct,
+    trailingArmPct: LEVEL5.trailingArmPct,
+    trailingTrailPct: LEVEL5.trailingTrailPct,
+    breakevenFloorPct: LEVEL5.breakevenFloorPct,
+    takeProfitNetPct: LEVEL5.takeProfitNetPct,
     min24hMove: num(limits?.min24hMove, 0),
     minVolumePace: num(limits?.minVolumePace, 1),
     minPoolXrp: num(limits?.minPoolXrp, 5000),
     maxDrawdownPct: num(limits?.maxDrawdownPct, 12),
     maxSpreadPct: savedMaxSpreadPct(limits),
-    cooldownHours: num(limits?.cooldownHours, 3),
+    cooldownHours: alignedCooldownHours(limits?.cooldownHours),
+    cooldownAfterStopHours: LEVEL5.cooldownAfterStopHours,
     goalXrp: num(prefs.goalXrp, 51),
     riskLevel: num(prefs.riskLevel, 5),
     sweepPct: num(prefs.sweepPct, 5),

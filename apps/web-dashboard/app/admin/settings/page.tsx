@@ -156,7 +156,7 @@ export default function AdminSettingsPage() {
       });
       setPrefs(data);
       sendPlayback({ ...partial, cooldownHours: partial.cooldownHours, rules: { min24hMove: partial.min24hMove, minVolumePace: partial.minVolumePace, maxSpreadPct: data.maxSpreadPct ?? 2.5 } });
-      notifySetting('cooldownHours', prefs?.cooldownHours ?? 6, partial.cooldownHours);
+      notifySetting('cooldownHours', prefs?.cooldownHours ?? 0, partial.cooldownHours);
       await fetch('/api/v1/trading/prepare', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token() },
@@ -217,7 +217,7 @@ export default function AdminSettingsPage() {
                 </div>
                 <div>
                   <label className="text-sm text-cyan-200">Cooldown after a sell (hours)</label>
-                  <select name="cooldownHours" defaultValue={prefs.cooldownHours ?? 6}
+                  <select name="cooldownHours" defaultValue={prefs.cooldownHours ?? 0}
                     className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1">
                     <option value={0}>0</option>
                     <option value={3}>3</option>
@@ -277,7 +277,7 @@ export default function AdminSettingsPage() {
                 </div>
                 <div>
                   <label className="text-sm text-cyan-200">Holdings</label>
-                  <input name="maxHoldings" type="number" min={1} max={12} step={1} defaultValue={prefs.maxHoldings ?? 3}
+                  <input name="maxHoldings" type="number" min={1} max={12} step={1} defaultValue={prefs.maxHoldings ?? 4}
                     className="w-full bg-slate-800 border border-cyan-700 rounded-lg px-3 py-2 text-base mt-1" />
                 </div>
                 <button type="submit" disabled={saving} className="rounded-lg px-5 py-2 text-base font-medium bg-cyan-400 text-slate-950 disabled:opacity-50">

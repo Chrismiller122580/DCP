@@ -111,7 +111,7 @@ export async function runAuto(opts: { token?: string; dry?: boolean } = {}) {
   if (wanted.fails.length) return { ...view, token: wanted.token, reason: wanted.fails[0] };
   if (wanted.balance > 0) return { ...view, token: wanted.token, reason: 'Already holding it.' };
 
-  const maxHoldings = Math.max(1, Math.min(12, Math.round(num(limits?.maxHoldings, 3))));
+  const maxHoldings = Math.max(1, Math.min(12, Math.round(num(limits?.maxHoldings, 4))));
   const held = quotes.filter((q) => q.balance > 0 && !STABLES.has(q.token)).length;
   if (held >= maxHoldings) return { ...view, token: wanted.token, reason: `${held} of ${maxHoldings} holdings are open.` };
 

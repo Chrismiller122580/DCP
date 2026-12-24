@@ -78,11 +78,13 @@ describe('Level 5 entry filters', () => {
 });
 
 describe('sizing and size-to-fit', () => {
-  it('sizes 40% of spendable capped at 500 XRP', () => {
+  it('sizes 40% of spendable capped at 400 XRP', () => {
     assert.equal(plannedSize(200), 80);
-    assert.equal(plannedSize(2000), 500);
+    assert.equal(plannedSize(2000), 400);
     assert.equal(LEVEL5.minTradeXrp, 25);
-    assert.equal(LEVEL5.maxOpenPositions, 3);
+    assert.equal(LEVEL5.maxPositionXrp, 400);
+    assert.equal(LEVEL5.maxOpenPositions, 4);
+    assert.equal(LEVEL5.stopLossPct, 8);
   });
 
   it('fits down toward 25 XRP when the planned size fails fee or slippage', () => {
@@ -151,27 +153,39 @@ describe('exits: stop, trail, take-profit, time stop', () => {
     assert.ok(hit.exitTriggers.includes('stop_loss'));
   });
 
-  it('arms the trailing stop at +2.5% and trails 1.75% below peak with a +2.5% floor', () => {
+  it('arms the trailing stop at +1.5% and trails 1.0% below peak with a +0.25% floor', () => {
+    const notYet = evaluateExit({
+      position: { ...base, peakPriceXrp: 1.014 },
+      livePrice: 1.014,
+      liveExitValue: 101.4,
+      netUnrealized: 1.4,
+      now: new Date('2026-12-21T02:00:00Z'),
+    });
+    assert.equal(notYet.trailingArmed, false);
     const armed = evaluateExit({
-      position: { ...base, peakPriceXrp: 1.04 },
-      livePrice: 1.021,
-      liveExitValue: 102.1,
-      netUnrealized: 2,
+      position: { ...base, peakPriceXrp: 1.016 },
+      livePrice: 1.012,
+      liveExitValue: 101.2,
+      netUnrealized: 1.2,
       now: new Date('2026-12-21T02:00:00Z'),
     });
     assert.equal(armed.trailingArmed, true);
-    assert.ok((armed.trailingStopPriceXrp || 0) >= 1.025 - 1e-9);
+    assert.ok((armed.trailingStopPriceXrp || 0) >= 1.0025 - 1e-9);
     const trailHit = evaluateExit({
       position: { ...base, peakPriceXrp: 1.10 },
-      livePrice: 1.07,
-      liveExitValue: 107,
-      netUnrealized: 7,
+      livePrice: 1.08,
+      liveExitValue: 108,
+      netUnrealized: 8,
       now: new Date('2026-12-21T02:00:00Z'),
     });
     assert.equal(trailHit.trailingArmed, true);
     assert.ok(trailHit.exitTriggers.includes('trailing_stop'));
-    const floor = 1.1 * (1 - 0.0175);
-    assert.ok(Math.abs((trailHit.trailingStopPriceXrp || 0) - Math.max(1.025, floor)) < 1e-9);
+    const floor = 1.1 * (1 - 0.01);
+    assert.ok(Math.abs((trailHit.trailingStopPriceXrp || 0) - Math.max(1.0025, floor)) < 1e-9);
+    assert.equal(LEVEL5.takeProfitNetPct, 5);
+    assert.equal(LEVEL5.trailingArmPct, 1.5);
+    assert.equal(LEVEL5.trailingTrailPct, 1.0);
+    assert.equal(LEVEL5.breakevenFloorPct, 0.25);
   });
 
   it('takes profit at the locked TP price', () => {
@@ -215,13 +229,14 @@ describe('exits: stop, trail, take-profit, time stop', () => {
 });
 
 describe('pauses and cooldowns', () => {
-  it('starts an 18h global cooldown only after a stop-loss exit', () => {
+  it('does not start a global cooldown after a stop-loss exit', () => {
     const now = new Date('2026-12-22T12:00:00Z');
     const stop = stopCooldownBlock(
       [{ token: 'FUZZY', closedAt: '2026-12-22T01:00:00Z', exitReason: 'stop_loss' }],
       now,
     );
-    assert.ok(stop && /cooldown after stop/.test(stop));
+    assert.equal(LEVEL5.cooldownAfterStopHours, 0);
+    assert.equal(stop, null);
     const trail = stopCooldownBlock(
       [{ token: 'FUZZY', closedAt: '2026-12-22T01:00:00Z', exitReason: 'trailing_stop' }],
       now,
