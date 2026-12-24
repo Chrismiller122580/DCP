@@ -16,6 +16,7 @@ import { feeAwareUnrealized, spendableXrp } from './pnl';
 import { attachLedgerEntryTimes, heldSet, normalizeClosed, normalizeOpen } from './positions';
 import { dailyRealizedPnl } from './realized';
 import { accountInfo, accountLines, loadMarket } from './rpc';
+import { trustKeySet } from '../currency';
 import { LEVEL5, maxOpenSlots } from './rules';
 import { scanUniverse } from './scan';
 import { savedMaxSpreadPct } from '@/lib/trading/spreadCap';
@@ -96,7 +97,7 @@ export async function runDeskCycle(): Promise<DeskDecision> {
     notes.push('ledger sell check failed: ' + String(e).slice(0, 80));
   }
 
-  const trust = new Set(lines.map((l) => `${String(l.currency).toUpperCase()}|${l.account}`));
+  const trust = trustKeySet(lines);
   const held = heldSet(open, lines);
 
   const goalTarget = Number(storedStatus?.goal?.target_xrp ?? storedStatus?.goal ?? 0) || null;

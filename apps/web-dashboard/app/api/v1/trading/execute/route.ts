@@ -127,7 +127,7 @@ export async function POST(request: Request) {
     const rules = { ...stricter(deskRules, botRulesFromReasons(list)), maxSpreadPct };
     const carried = body.scan || body.entry || body.quote || null;
     const row = list.find((item: { token?: string; symbol?: string; currency?: string; name?: string }) => {
-      const names = [item?.token, item?.symbol, item?.name, item?.currency].filter(Boolean).map((value) => decodeCurrency(String(value)));
+      const names = [item?.token, item?.symbol, item?.name, item?.currency].filter(Boolean).map((value) => decodeCurrency(String(value)).toUpperCase());
       return names.includes(name);
     }) || carried;
     const fails = scanFails(row || '', rules, { ignoreSpread: true });
