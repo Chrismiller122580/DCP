@@ -1,0 +1,187 @@
+import { loadDesk, validWallet } from '@/lib/publicDesk';
+import {
+  loadMemberAutoConfig,
+  publicMemberAutoConfig,
+  saveMemberAutoConfig,
+  type MemberAutoConfig,
+} from '@/lib/memberAuto';
+import { generateMemberEnvelope, loadMemberPublicKey } from '@/lib/signer/memberKey';
+import { accountRegularKey } from '@/lib/ledgerAccount';
+import { createXamanPayload } from '@/lib/xaman';
+import type { Member } from '@/lib/publicDesk';
+
+function xamanCreds(desk: { xamanKey: string; xamanSecret: string }) {
+  const key = desk.xamanKey || process.env.XAMAN_API_KEY || '';
+  const secret = desk.xamanSecret || process.env.XAMAN_API_SECRET || '';
+  return { key, secret, ready: !!(key && secret) };
+}
+
+export async function memberAutoSnapshot(member: Member) {
+  const config = await loadMemberAutoConfig(member.id);
+  const signer = await loadMemberPublicKey(member.id);
+  return {
+    wallet: member.wallet,
+    signer: {
+      address: signer.address,
+      publicKey: signer.publicKey,
+      provisioned: !!signer.address,
+    },
+    config: publicMemberAutoConfig(config),
+  };
+}
+
+export async function provisionMemberSigner(member: Member) {
+  if (!process.env.SIGNER_KEK) {
+    return { ok: false as const, status: 500, error: 'SIGNER_KEK is not set on the server' };
+  }
+  const generated = await generateMemberEnvelope(member.id);
+  const config = await loadMemberAutoConfig(member.id);
+  const next = await saveMemberAutoConfig(member.id, {
+    ...config,
+    regularKey: generated.address,
+    regularKeyVerifiedAt: config.regularKey === generated.address ? config.regularKeyVerifiedAt : null,
+    enabled: config.regularKey === generated.address ? config.enabled : false,
+  });
+  return {
+    ok: true as const,
+    address: generated.address,
+    publicKey: generated.publicKey,
+    config: publicMemberAutoConfig(next),
+  };
+}
+
+export async function createMemberRegularKeyPayload(member: Member, action: 'set' | 'revoke') {
+  const desk = await loadDesk();
+  const creds = xamanCreds(desk);
+  if (!creds.ready) {
+    return { ok: false as const, status: 503, error: 'Xaman signing is not connected yet.', code: 'XAMAN_NOT_CONFIGURED' };
+  }
+
+  if (action === 'set') {
+    const signer = await loadMemberPublicKey(member.id);
+    if (!signer.address) {
+      return { ok: false as const, status: 409, error: 'Provision a RegularKey signer first.', code: 'SIGNER_NOT_PROVISIONED' };
+    }
+    const created = await createXamanPayload({
+      key: creds.key,
+      secret: creds.secret,
+      txjson: {
+        TransactionType: 'SetRegularKey',
+        Account: member.wallet,
+        RegularKey: signer.address,
+      },
+      submit: true,
+      expireMinutes: 15,
+      instruction: 'Authorize this DCP RegularKey on your wallet. You can revoke it later in Xaman.',
+    });
+    if (!created.ok) return { ok: false as const, status: 502, error: created.error };
+    return { ok: true as const, action, url: created.payload.url, qr: created.payload.qr || null, uuid: created.payload.uuid, regularKey: signer.address };
+  }
+
+  const created = await createXamanPayload({
+    key: creds.key,
+    secret: creds.secret,
+    txjson: {
+      TransactionType: 'SetRegularKey',
+      Account: member.wallet,
+    },
+    submit: true,
+    expireMinutes: 15,
+    instruction: 'Remove the DCP RegularKey from your wallet.',
+  });
+  if (!created.ok) return { ok: false as const, status: 502, error: created.error };
+
+  const config = await loadMemberAutoConfig(member.id);
+  await saveMemberAutoConfig(member.id, {
+    ...config,
+    enabled: false,
+    regularKeyVerifiedAt: null,
+  });
+
+  return { ok: true as const, action, url: created.payload.url, qr: created.payload.qr || null, uuid: created.payload.uuid, regularKey: null };
+}
+
+export async function verifyMemberRegularKey(member: Member) {
+  const config = await loadMemberAutoConfig(member.id);
+  const signer = await loadMemberPublicKey(member.id);
+  if (!signer.address) {
+    return { ok: false as const, status: 409, error: 'Provision a RegularKey signer first.', code: 'SIGNER_NOT_PROVISIONED', config: publicMemberAutoConfig(config) };
+  }
+  if (!validWallet(member.wallet)) {
+    return { ok: false as const, status: 400, error: 'Member wallet is invalid.', config: publicMemberAutoConfig(config) };
+  }
+
+  let ledger: { funded: boolean; regularKey: string | null };
+  try {
+    ledger = await accountRegularKey(member.wallet);
+  } catch {
+    return { ok: false as const, status: 502, error: 'Could not read the wallet on the XRP Ledger.', code: 'LEDGER_UNAVAILABLE', config: publicMemberAutoConfig(config) };
+  }
+
+  const matched = ledger.regularKey === signer.address;
+  const next = await saveMemberAutoConfig(member.id, {
+    ...config,
+    regularKey: signer.address,
+    regularKeyVerifiedAt: matched ? new Date().toISOString() : null,
+    enabled: matched ? config.enabled : false,
+  });
+
+  if (!matched) {
+    return {
+      ok: false as const,
+      status: 409,
+      error: ledger.funded
+        ? 'On-ledger RegularKey does not match this desk signer yet.'
+        : 'This wallet is not funded on the XRP Ledger yet.',
+      code: ledger.funded ? 'REGULAR_KEY_MISMATCH' : 'ACCOUNT_NOT_FOUND',
+      ledgerRegularKey: ledger.regularKey,
+      expectedRegularKey: signer.address,
+      config: publicMemberAutoConfig(next),
+    };
+  }
+
+  return {
+    ok: true as const,
+    verified: true,
+    regularKey: signer.address,
+    verifiedAt: next.regularKeyVerifiedAt,
+    config: publicMemberAutoConfig(next),
+  };
+}
+
+export async function updateMemberAutoSettings(member: Member, body: Record<string, unknown>) {
+  const config = await loadMemberAutoConfig(member.id);
+  const next: MemberAutoConfig = { ...config };
+
+  if (body.minTradeXrp != null) next.minTradeXrp = Number(body.minTradeXrp);
+  if (body.maxTradeXrp != null) next.maxTradeXrp = Number(body.maxTradeXrp);
+  if (typeof body.mode === 'string' && body.mode !== 'shadow') {
+    return { ok: false as const, status: 400, error: 'Member auto trade stays in shadow mode in this phase.', code: 'SHADOW_ONLY', config: publicMemberAutoConfig(config) };
+  }
+  next.mode = 'shadow';
+  next.feePct = 0;
+  next.feeModel = 'prepaid';
+
+  if (typeof body.enabled === 'boolean') {
+    if (body.enabled) {
+      const verified = await verifyMemberRegularKey(member);
+      if (!verified.ok) {
+        return {
+          ok: false as const,
+          status: verified.status,
+          error: verified.error,
+          code: verified.code,
+          config: verified.config,
+        };
+      }
+      next.regularKey = verified.regularKey;
+      next.regularKeyVerifiedAt = verified.verifiedAt;
+      next.enabled = true;
+    } else {
+      next.enabled = false;
+    }
+  }
+
+  const saved = await saveMemberAutoConfig(member.id, next);
+  return { ok: true as const, config: publicMemberAutoConfig(saved) };
+}

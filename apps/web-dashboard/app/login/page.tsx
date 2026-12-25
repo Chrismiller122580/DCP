@@ -15,29 +15,70 @@ export default function LoginPage() {
   const [merchant, setMerchant] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [xamanUrl, setXamanUrl] = useState<string | null>(null);
+  const [qr, setQr] = useState<string | null>(null);
+  const [uuid, setUuid] = useState<string | null>(null);
 
   useEffect(() => {
-    const saved = localStorage.getItem('dcp-member');
-    if (saved) router.replace('/trade');
+    fetch('/api/v1/public/auth/session', { credentials: 'include' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.member) router.replace('/auto');
+      })
+      .catch(() => {});
   }, [router]);
+
+  useEffect(() => {
+    if (!uuid) return;
+    let cancelled = false;
+    const timer = window.setInterval(async () => {
+      try {
+        const res = await fetch('/api/v1/public/auth/signin?uuid=' + encodeURIComponent(uuid), {
+          credentials: 'include',
+        });
+        const data = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        if (data.pending) return;
+        window.clearInterval(timer);
+        if (!res.ok) {
+          setError(data.error || 'Xaman sign-in failed.');
+          setLoading(false);
+          setUuid(null);
+          return;
+        }
+        if (data.member) localStorage.setItem('dcp-member', JSON.stringify(data.member));
+        router.push('/auto');
+      } catch {
+        if (!cancelled) setError('Could not check the Xaman sign-in.');
+      }
+    }, 2000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [uuid, router]);
 
   async function openDesk(e: FormEvent) {
     e.preventDefault();
     setLoading(true);
     setError(null);
+    setXamanUrl(null);
+    setQr(null);
     try {
-      const res = await fetch('/api/v1/public/join', {
+      const res = await fetch('/api/v1/public/auth/signin', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ login: true, email, wallet }),
+        body: JSON.stringify({ email, wallet }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not open the desk.');
-      localStorage.setItem('dcp-member', JSON.stringify(data.member));
-      router.push('/trade');
+      if (!res.ok) throw new Error(data.error || 'Could not start Xaman sign-in.');
+      setUuid(data.uuid);
+      setXamanUrl(data.url);
+      setQr(data.qr || null);
+      if (data.url) window.open(data.url, '_blank', 'noopener,noreferrer');
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Could not open the desk.');
-    } finally {
+      setError(err instanceof Error ? err.message : 'Could not start Xaman sign-in.');
       setLoading(false);
     }
   }
@@ -72,7 +113,7 @@ export default function LoginPage() {
             <p className="text-zinc-400 text-sm mt-2">
               {merchant
                 ? 'Enter the API key from merchant onboarding.'
-                : 'Use the email and the Xaman address on your desk.'}
+                : 'Use the email on your desk, then approve the Xaman SignIn for that wallet.'}
             </p>
 
             {!merchant ? (
@@ -86,8 +127,15 @@ export default function LoginPage() {
                   <input id="wallet" value={wallet} onChange={(e) => setWallet(e.target.value.trim())} className="input w-full mono text-sm" placeholder="r..." required autoComplete="off" />
                 </div>
                 {error ? <div className="dcp-error px-4 py-3 text-sm">{error}</div> : null}
+                {xamanUrl ? (
+                  <div className="text-sm text-zinc-300 space-y-3">
+                    <p>Approve the SignIn in Xaman. This page waits until that wallet signs.</p>
+                    {qr ? <img src={qr} alt="Xaman sign-in QR" className="mx-auto rounded-lg bg-white p-2" width={180} height={180} /> : null}
+                    <a href={xamanUrl} target="_blank" rel="noreferrer" className="text-dcp-teal hover:underline">Open Xaman again</a>
+                  </div>
+                ) : null}
                 <button type="submit" disabled={loading} className="btn btn-primary w-full">
-                  {loading ? 'Opening…' : 'Open my desk'}
+                  {loading ? 'Waiting for Xaman…' : 'Sign in with Xaman'}
                 </button>
               </form>
             ) : (

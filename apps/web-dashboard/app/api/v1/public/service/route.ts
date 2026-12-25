@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { loadDesk, publicMember, publicService, saveDesk, validWallet } from '@/lib/publicDesk';
 import { isAdmin } from '@/lib/desk/auth';
+import { randomCode } from '@/lib/ids';
 
 export async function GET() {
   const desk = await loadDesk();
@@ -14,8 +15,7 @@ export async function POST(request: Request) {
   if (body.feePct != null) desk.feePct = Math.min(10, Math.max(0.1, Number(body.feePct) || desk.feePct));
   if (typeof body.feeWallet === 'string' && validWallet(body.feeWallet.trim())) desk.feeWallet = body.feeWallet.trim();
   if (body.newAdminCode === true) {
-    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    desk.adminCode = Array.from({ length: 6 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('');
+    desk.adminCode = randomCode();
   }
   if (typeof body.xamanKey === 'string' && body.xamanKey.trim()) desk.xamanKey = body.xamanKey.trim();
   if (typeof body.xamanSecret === 'string' && body.xamanSecret.trim()) desk.xamanSecret = body.xamanSecret.trim();
