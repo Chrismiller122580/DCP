@@ -3,6 +3,7 @@ import { submitOffer } from '@/lib/signer/submit';
 import { quoteUniverse, type LiveQuote } from '@/lib/trading/liveBook';
 import { savedMaxSpreadPct } from '@/lib/trading/spreadCap';
 import { loadSwitches } from '@/lib/trading/switches';
+import { formatXrplIouValue } from '@/lib/xrplIou';
 
 const STABLES = new Set(['USDC', 'USDT', 'USD', 'CNY']);
 const SIZE = [0, 25, 35, 45, 60, 75];
@@ -127,7 +128,7 @@ export async function runAuto(opts: { token?: string; dry?: boolean } = {}) {
   if (!wanted.ask || wanted.ask <= 0) return { ...view, token: wanted.token, reason: 'No ask on the book.' };
 
   const xrp = SIZE[Math.max(1, Math.min(5, Math.round(risk)))] || 45;
-  const tokens = ((xrp / wanted.ask) * 0.985).toFixed(6).replace(/\.?0+$/, '');
+  const tokens = formatXrplIouValue(((xrp / wanted.ask) * 0.985).toFixed(6).replace(/\.?0+$/, ''), { roundDown: true });
   const submit = await submitOffer({
     token: wanted.token,
     currency: wanted.currency,

@@ -1,6 +1,6 @@
 import { LEVEL5 } from './rules';
 
-export type ExitKind = 'time_stop' | 'hard_cap' | 'stop_loss' | 'trailing_stop' | 'take_profit' | 'unknown';
+export type ExitKind = 'time_stop' | 'hard_cap' | 'stop_loss' | 'trailing_stop' | 'take_profit' | 'momentum_6h' | 'unknown';
 
 export type SellGuardInput = {
   proceedsXrp: number;
@@ -38,7 +38,8 @@ const HARD_CAP = new Set([
 ]);
 const STOP_LOSS = new Set(['stop_loss', 'stop-loss', 'stop']);
 const TRAILING = new Set(['trailing_stop', 'trailing-stop', 'trail']);
-const TAKE_PROFIT = new Set(['take_profit', 'take-profit', 'tp']);
+const TAKE_PROFIT = new Set(['take_profit', 'take-profit', 'tp', 'partial_take_profit_3pct', 'partial_take_profit']);
+const MOMENTUM_6H = new Set(['momentum_6h_exit', 'momentum_6h', '6h_momentum_exit', 'momentum-6h-exit']);
 
 function normReason(value: unknown): string {
   return String(value || '')
@@ -91,6 +92,7 @@ export function classifyExitKind(reasons: string[], body?: unknown): ExitKind {
 
   if ([...set].some((r) => STOP_LOSS.has(r))) return 'stop_loss';
   if ([...set].some((r) => HARD_CAP.has(r))) return 'hard_cap';
+  if ([...set].some((r) => MOMENTUM_6H.has(r))) return 'momentum_6h';
   if ([...set].some((r) => TIME_STOP.has(r))) return pastHardCap ? 'hard_cap' : 'time_stop';
   if ([...set].some((r) => TRAILING.has(r))) return 'trailing_stop';
   if ([...set].some((r) => TAKE_PROFIT.has(r))) return 'take_profit';
@@ -99,6 +101,7 @@ export function classifyExitKind(reasons: string[], body?: unknown): ExitKind {
 
 export function maxLossPctFor(kind: ExitKind): number | null {
   if (kind === 'time_stop') return LEVEL5.timeStopMaxLossPct;
+  if (kind === 'momentum_6h') return LEVEL5.momentumExitMaxLossPct;
   if (kind === 'hard_cap' || kind === 'stop_loss') return LEVEL5.stopAndCapMaxLossPct;
   if (kind === 'trailing_stop') return LEVEL5.exitSlippagePct;
   return null;
@@ -111,7 +114,7 @@ function lossPct(proceedsXrp: number, costSliceXrp: number): number {
 
 /**
  * Bounded-loss sell gate used by POST /api/v1/trading/execute.
- * Arbitrary sells below cost stay blocked. Reasoned time-stop / 24h-cap / stop-loss
+ * Arbitrary sells below cost stay blocked. Reasoned time-stop / 6h-momentum / 24h-cap / stop-loss
  * exits may sell below cost up to the matching ceiling.
  */
 export function evaluateSellGuard(input: SellGuardInput): SellGuardResult {
@@ -135,7 +138,12 @@ export function evaluateSellGuard(input: SellGuardInput): SellGuardResult {
     return { ok: true, belowCost: false, exitKind, exitReason, lossPct: Math.max(0, loss), maxLossPct: allowedLoss };
   }
 
-  const reasoned = exitKind === 'time_stop' || exitKind === 'hard_cap' || exitKind === 'stop_loss' || exitKind === 'trailing_stop';
+  const reasoned =
+    exitKind === 'time_stop' ||
+    exitKind === 'hard_cap' ||
+    exitKind === 'stop_loss' ||
+    exitKind === 'trailing_stop' ||
+    exitKind === 'momentum_6h';
   if (!reasoned && !stopHit) {
     return {
       ok: false,

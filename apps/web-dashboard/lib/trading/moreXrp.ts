@@ -1,3 +1,5 @@
+import { LEVEL5 } from '@/lib/desk/rules';
+
 export type DeskRules = { min24hMove: number; minVolumePace: number; maxSpreadPct: number };
 
 function grab(re: RegExp, text: string): number | null {
@@ -41,7 +43,7 @@ export function scanFails(
   const fails: string[] = [];
   if (move == null && pace == null && (opts.ignoreSpread || spread == null)) fails.push('scan has no numbers');
   if (move != null && move < rules.min24hMove) fails.push(`move ${move}% under ${rules.min24hMove}%`);
-  if (move != null && move > 20) fails.push(`move ${move}% over 20%`);
+  if (move != null && move > LEVEL5.entryMoveMaxPct) fails.push(`move ${move}% over ${LEVEL5.entryMoveMaxPct}%`);
   if (pace != null && pace < rules.minVolumePace) fails.push(`volume ${pace}x under ${rules.minVolumePace}x`);
   if (!opts.ignoreSpread && spread != null && spread > rules.maxSpreadPct) {
     fails.push(`spread ${spread}% over ${rules.maxSpreadPct}%`);

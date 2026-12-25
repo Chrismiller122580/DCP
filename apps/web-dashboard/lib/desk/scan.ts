@@ -3,7 +3,7 @@ import { currencyKeys } from '../currency';
 import { dismissedSkipReason, isDismissedToken } from './dismissed';
 import { applyEntryFilters, fourHourUptrend, slippageOk, spreadOk } from './filters';
 import { feeMargin, sizeFit, spreadPct } from './market';
-import { LEVEL5 } from './rules';
+import { LEVEL5, poolTierSizeXrp } from './rules';
 import { ammSpotAt, fetchUniverseTokens, loadMarket, validatedLedger } from './rpc';
 import type { ScanRow, TokenSnap } from './types';
 
@@ -48,6 +48,8 @@ export async function scanUniverse(opts: {
     const filt = applyEntryFilters(snap, opts.held);
     const hasTl = currencyKeys(snap.currency).some((key) => opts.trust.has(`${key}|${snap.issuer}`))
       || currencyKeys(snap.token).some((key) => opts.trust.has(`${key}|${snap.issuer}`));
+    const tierCap = poolTierSizeXrp(snap.poolXrp);
+    const cappedSize = tierCap > 0 ? Math.min(opts.plannedSize, tierCap) : opts.plannedSize;
     const row: ScanRow = {
       token: snap.token,
       currency: snap.currency,
@@ -66,8 +68,8 @@ export async function scanUniverse(opts: {
       costPct: null,
       coverageX: null,
       netTpXrp: null,
-      sizeXrp: opts.plannedSize,
-      plannedSizeXrp: opts.plannedSize,
+      sizeXrp: cappedSize,
+      plannedSizeXrp: cappedSize,
       fittedXrp: null,
       fourHourUp: null,
     };
@@ -117,7 +119,7 @@ export async function scanUniverse(opts: {
         }
       }
       if (row.passed || row.inUniverse) {
-        let size = opts.plannedSize;
+        let size = Number(row.sizeXrp ?? opts.plannedSize);
         let margin = feeMargin(market, size);
         row.impactPct = margin.impactPct;
         const slipFail = margin.impactPct != null && !slippageOk(margin.impactPct);
@@ -132,7 +134,7 @@ export async function scanUniverse(opts: {
             row.reason += `; sizeToFit: buy ${fit.fitted.toFixed(0)} XRP (planned ${row.plannedSizeXrp.toFixed(1)} XRP)`;
           } else if (row.passed) {
             row.passed = false;
-            row.reason += `; no size between ${LEVEL5.minTradeXrp} and ${opts.plannedSize.toFixed(1)} XRP passes slippage <= ${LEVEL5.maxEntrySlippagePct}% and fee margin`;
+            row.reason += `; no size between ${LEVEL5.minTradeXrp} and ${size.toFixed(1)} XRP passes slippage <= ${LEVEL5.maxEntrySlippagePct}% and fee margin`;
           }
         }
         row.netTpPct = margin.netTpPct;

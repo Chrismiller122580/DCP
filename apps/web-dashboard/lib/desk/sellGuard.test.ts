@@ -30,6 +30,8 @@ describe('bounded-loss /execute sell guard', () => {
     assert.equal(classifyExitKind(['smart_time_stop'], { ageHours: 24 }), 'hard_cap');
     assert.equal(classifyExitKind(['hard_time_stop']), 'hard_cap');
     assert.equal(classifyExitKind(['stop_loss']), 'stop_loss');
+    assert.equal(classifyExitKind(['momentum_6h_exit']), 'momentum_6h');
+    assert.equal(classifyExitKind(['partial_take_profit_3pct']), 'take_profit');
   });
 
   it('allows a smart time-stop up to 2% below cost', () => {
@@ -110,6 +112,53 @@ describe('bounded-loss /execute sell guard', () => {
     assert.equal(ok.ok, true);
     if (ok.ok) assert.equal(ok.belowCost, false);
   });
+
+  it('allows a 6h momentum exit up to 4% below cost', () => {
+    const ok = guard({
+      proceedsXrp: 96.1,
+      body: { kind: 'exit', source: 'desk_exit_rule', exitReason: 'momentum_6h_exit' },
+    });
+    assert.equal(ok.ok, true);
+    if (ok.ok) {
+      assert.equal(ok.belowCost, true);
+      assert.equal(ok.exitKind, 'momentum_6h');
+      assert.equal(ok.maxLossPct, 4);
+    }
+    const typical = guard({
+      proceedsXrp: 98.4,
+      body: { exitTriggers: ['momentum_6h_exit'] },
+    });
+    assert.equal(typical.ok, true);
+    const tooDeep = guard({
+      proceedsXrp: 95.9,
+      body: { exitReason: 'momentum_6h_exit' },
+    });
+    assert.equal(tooDeep.ok, false);
+    if (!tooDeep.ok) {
+      assert.equal(tooDeep.code, 'SELL_LOSS_TOO_DEEP');
+      assert.equal(tooDeep.maxLossPct, LEVEL5.momentumExitMaxLossPct);
+    }
+  });
+
+  it('lets partial_take_profit_3pct and other partial sells above cost pass cleanly', () => {
+    const partial = guard({
+      proceedsXrp: 103,
+      body: { kind: 'exit', source: 'desk_exit_rule', exitReason: 'partial_take_profit_3pct' },
+    });
+    assert.equal(partial.ok, true);
+    if (partial.ok) {
+      assert.equal(partial.belowCost, false);
+      assert.equal(partial.exitKind, 'take_profit');
+    }
+    const half = evaluateSellGuard({
+      proceedsXrp: 51.5,
+      costSliceXrp: 50,
+      limitPrice: 1.03,
+      body: { exitReason: 'partial_take_profit_3pct', tokens: 500 },
+    });
+    assert.equal(half.ok, true);
+    if (half.ok) assert.equal(half.belowCost, false);
+  });
 });
 
 describe('Level 5 size, slots, and cooldown alignment', () => {
@@ -133,7 +182,7 @@ describe('Level 5 size, slots, and cooldown alignment', () => {
   });
 });
 
-describe('trailing stop +1.5% arm', () => {
+describe('trailing stop +1.25% arm', () => {
   const base: OpenPosition = {
     token: 'FUZZY',
     currency: 'FUZZY',
@@ -143,7 +192,7 @@ describe('trailing stop +1.5% arm', () => {
     costBasisXrp: 100,
     entryTime: '2026-12-21T00:00:00Z',
     timeStopUtc: '2026-12-21T12:00:00Z',
-    stopLossPrice: 0.92,
+    stopLossPrice: 0.945,
     takeProfitPrice: 1.05,
     peakPriceXrp: 1,
     peakExitValueXrp: 100,
@@ -151,31 +200,31 @@ describe('trailing stop +1.5% arm', () => {
     entryFeesAllocatedXrp: 0,
   };
 
-  it('does not arm at +1.4% and arms at +1.5% with a 1% trail', () => {
+  it('does not arm at +1.2% and arms at +1.25% with a 0.9% trail', () => {
     const cold = evaluateExit({
-      position: { ...base, peakPriceXrp: 1.014 },
-      livePrice: 1.014,
-      liveExitValue: 101.4,
-      netUnrealized: 1.4,
+      position: { ...base, peakPriceXrp: 1.012 },
+      livePrice: 1.012,
+      liveExitValue: 101.2,
+      netUnrealized: 1.2,
       now: new Date('2026-12-21T02:00:00Z'),
     });
     assert.equal(cold.trailingArmed, false);
     const armed = evaluateExit({
-      position: { ...base, peakPriceXrp: 1.015 },
-      livePrice: 1.015,
-      liveExitValue: 101.5,
-      netUnrealized: 1.5,
+      position: { ...base, peakPriceXrp: 1.0125 },
+      livePrice: 1.0125,
+      liveExitValue: 101.25,
+      netUnrealized: 1.25,
       now: new Date('2026-12-21T02:00:00Z'),
     });
     assert.equal(armed.trailingArmed, true);
     const trail = evaluateExit({
       position: { ...base, peakPriceXrp: 1.04 },
-      livePrice: 1.029,
-      liveExitValue: 102.9,
-      netUnrealized: 2.9,
+      livePrice: 1.030,
+      liveExitValue: 103.0,
+      netUnrealized: 3.0,
       now: new Date('2026-12-21T02:00:00Z'),
     });
     assert.ok(trail.exitTriggers.includes('trailing_stop'));
-    assert.ok(Math.abs((trail.trailingStopPriceXrp || 0) - 1.04 * 0.99) < 1e-9);
+    assert.ok(Math.abs((trail.trailingStopPriceXrp || 0) - 1.04 * 0.991) < 1e-9);
   });
 });

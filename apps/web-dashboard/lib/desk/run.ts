@@ -9,15 +9,17 @@ import {
   stopCooldownBlock,
 } from './guards';
 import { loadLedgerActivity } from './ledger';
+import { volPace } from './filters';
 import { feeMargin, goalTaper, plannedSize, simBuy, simSell } from './market';
 import { resolveDeskMode } from './mode';
 import { evaluatePanel, parsePanel } from './panel';
 import { feeAwareUnrealized, spendableXrp } from './pnl';
 import { attachLedgerEntryTimes, heldSet, normalizeClosed, normalizeOpen } from './positions';
 import { dailyRealizedPnl } from './realized';
-import { accountInfo, accountLines, loadMarket } from './rpc';
+import { accountInfo, accountLines, fetchUniverseTokens, loadMarket } from './rpc';
 import { trustKeySet } from '../currency';
 import { LEVEL5, maxOpenSlots } from './rules';
+import { formatXrplIouValue } from '../xrplIou';
 import { scanUniverse } from './scan';
 import { savedMaxSpreadPct } from '@/lib/trading/spreadCap';
 import type { ClosedPosition, DeskDecision, DeskEvent, OpenPosition, RealizedFill, ScanRow } from './types';
@@ -28,10 +30,11 @@ function iso(d = new Date()) {
 }
 
 function fmtTok(x: number) {
-  let s = Number(x).toPrecision(15);
-  if (/e/i.test(s)) s = Number(s).toFixed(20);
-  if (s.includes('.')) s = s.replace(/0+$/, '').replace(/\.$/, '');
-  return s;
+  return formatXrplIouValue(x, { roundDown: true });
+}
+
+function tokenKey(value: string) {
+  return String(value || '').toUpperCase();
 }
 
 async function walletValue(balance: number, lines: { currency: string; account: string; balance: string }[]) {
@@ -99,6 +102,20 @@ export async function runDeskCycle(): Promise<DeskDecision> {
 
   const trust = trustKeySet(lines);
   const held = heldSet(open, lines);
+  const paceByToken = new Map<string, number>();
+  try {
+    for (const raw of await fetchUniverseTokens()) {
+      const currency = String(raw.currency || '');
+      const name = String(raw.name || raw.currency || '').toUpperCase();
+      const pace = volPace(raw.vol6hxrp == null ? null : Number(raw.vol6hxrp), Number(raw.vol24hxrp || 0));
+      if (pace == null) continue;
+      if (name) paceByToken.set(name, pace);
+      if (currency) paceByToken.set(tokenKey(currency), pace);
+    }
+  } catch (e) {
+    notes.push('universe volume lookup failed: ' + String(e).slice(0, 80));
+  }
+  const partialTaken = { ...((shadowState.partialTpTaken as Record<string, boolean>) || {}) };
 
   const goalTarget = Number(storedStatus?.goal?.target_xrp ?? storedStatus?.goal ?? 0) || null;
   const netPnl = Number(storedStatus?.goal?.net_trading_pnl_xrp ?? storedStatus?.netPnlAfterFees ?? storedStatus?.netPnl);
@@ -131,7 +148,18 @@ export async function runDeskCycle(): Promise<DeskDecision> {
       const px = p.qty > 0 ? val / p.qty : 0;
       const net = netUnrealized({ exitValue: val, costBasis: p.costBasisXrp, entryFees: p.entryFeesAllocatedXrp });
       unrealized += feeAwareUnrealized({ exitValue: val, cost: p.costBasisXrp, entryFees: p.entryFeesAllocatedXrp });
-      const ev = evaluateExit({ position: p, livePrice: px, liveExitValue: val, netUnrealized: net, now });
+      const paced = {
+        ...p,
+        partialTakeProfitTaken: p.partialTakeProfitTaken === true || partialTaken[p.token.toUpperCase()] === true,
+      };
+      const ev = evaluateExit({
+        position: paced,
+        livePrice: px,
+        liveExitValue: val,
+        netUnrealized: net,
+        now,
+        volPaceRatio: paceByToken.get(p.token.toUpperCase()) ?? paceByToken.get(tokenKey(p.currency)) ?? null,
+      });
       exits.push(ev);
       nextPeaks[p.token.toUpperCase()] = { peakPriceXrp: ev.peakPriceXrp, peakExitValueXrp: val };
       if (ev.exitDue) {
@@ -265,6 +293,7 @@ export async function runDeskCycle(): Promise<DeskDecision> {
     submitted = liveResult.submitted;
     notes.push(...liveResult.notes);
     events.push(...liveResult.events);
+    if (liveResult.partialFilledToken) partialTaken[liveResult.partialFilledToken] = true;
   } else {
     notes.push('shadow mode: scan, exits, guards, and sizing ran; no XRPL transactions submitted');
   }
@@ -303,6 +332,7 @@ export async function runDeskCycle(): Promise<DeskDecision> {
     peaks: nextPeaks,
     closed: shadowState.closed || [],
     dailyLoss: daily,
+    partialTpTaken: partialTaken,
     equityPeak: dd.peak,
     drawdownPaused: dd.pause,
     regularKeyMissing: !info.regularKey,
@@ -325,38 +355,43 @@ async function maybeExecuteLive(opts: {
   scan: ScanRow[];
   panel: Record<string, unknown> | null;
   panelReq: ReturnType<typeof parsePanel>;
-}): Promise<{ submitted: boolean; notes: string[]; events: DeskEvent[] }> {
+}): Promise<{ submitted: boolean; notes: string[]; events: DeskEvent[]; partialFilledToken?: string }> {
   const notes: string[] = [];
   const events: DeskEvent[] = [];
   let submitted = false;
+  let partialFilledToken: string | undefined;
 
   const due = opts.exits.find((e) => e.exitDue);
   if (due) {
     const pos = opts.open.find((p) => p.token === due.token);
     if (pos) {
-      const slip = due.exitTriggers.includes('take_profit') ? 0.985 : 0.97;
-      const xrp = due.liveExitValueXrp * slip;
+      const slip = due.exitTriggers.includes('take_profit') || due.partialExit ? 0.985 : 0.97;
+      const fraction = due.sellFraction > 0 && due.sellFraction < 1 ? due.sellFraction : 1;
+      const qty = pos.qty * fraction;
+      const xrp = due.liveExitValueXrp * fraction * slip;
       const result = await submitDeskOffer({
         side: 'sell',
         token: pos.token,
         currency: pos.currency,
         issuer: pos.issuer,
         xrp,
-        tokens: fmtTok(pos.qty),
+        tokens: fmtTok(qty),
         source: 'desk_exit_rule',
         exitReason: due.exitTriggers,
-        costBasisXrp: pos.costBasisXrp,
-        qty: pos.qty,
+        costBasisXrp: pos.costBasisXrp * fraction,
+        qty,
         stopLossPrice: pos.stopLossPrice,
       });
       submitted = submitted || !!result.ok;
-      if (result.ok) events.push({ type: 'sell_fill', at: iso(), detail: { token: pos.token, hash: result.hash, why: due.exitTriggers } });
-      else {
+      if (result.ok) {
+        events.push({ type: 'sell_fill', at: iso(), detail: { token: pos.token, hash: result.hash, why: due.exitTriggers, fraction } });
+        if (due.partialExit) partialFilledToken = pos.token.toUpperCase();
+      } else {
         events.push({ type: 'execute_error', at: iso(), detail: { token: pos.token, ...result } });
         notes.push(`live exit ${pos.token} rejected: ${result.code || result.error || result.result}`);
       }
     }
-    return { submitted, notes, events };
+    return { submitted, notes, events, partialFilledToken };
   }
 
   if (opts.panelReq && !(opts.panel?.ok && opts.panel.action === 'buy')) {

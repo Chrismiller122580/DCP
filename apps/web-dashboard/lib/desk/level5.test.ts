@@ -10,7 +10,7 @@ import {
   stopCooldownBlock,
 } from './guards';
 import { feeMargin, plannedSize, sizeFit } from './market';
-import { LEVEL5 } from './rules';
+import { LEVEL5, poolTierSizeXrp } from './rules';
 import type { Market, OpenPosition, TokenSnap } from './types';
 
 function token(over: Partial<TokenSnap> = {}): TokenSnap {
@@ -51,8 +51,10 @@ describe('Level 5 entry filters', () => {
   it('rejects pool, volume, move, and pace misses', () => {
     assert.equal(applyEntryFilters(token({ poolXrp: 24_999 }), new Set()).passed, false);
     assert.equal(applyEntryFilters(token({ vol24hXrp: 4_999 }), new Set()).passed, false);
-    assert.equal(applyEntryFilters(token({ move24hPct: 3.4 }), new Set()).passed, false);
-    assert.equal(applyEntryFilters(token({ move24hPct: 20.1 }), new Set()).passed, false);
+    assert.equal(applyEntryFilters(token({ move24hPct: 2.4 }), new Set()).passed, false);
+    assert.equal(applyEntryFilters(token({ move24hPct: 2.5 }), new Set()).passed, true);
+    assert.equal(applyEntryFilters(token({ move24hPct: 12.0 }), new Set()).passed, true);
+    assert.equal(applyEntryFilters(token({ move24hPct: 12.1 }), new Set()).passed, false);
     assert.equal(applyEntryFilters(token({ vol6hXrp: 1_000 }), new Set()).passed, false);
   });
 
@@ -84,7 +86,15 @@ describe('sizing and size-to-fit', () => {
     assert.equal(LEVEL5.minTradeXrp, 25);
     assert.equal(LEVEL5.maxPositionXrp, 400);
     assert.equal(LEVEL5.maxOpenPositions, 4);
-    assert.equal(LEVEL5.stopLossPct, 8);
+    assert.equal(LEVEL5.stopLossPct, 5.5);
+    assert.equal(poolTierSizeXrp(25_000), 250);
+    assert.equal(poolTierSizeXrp(59_999), 250);
+    assert.equal(poolTierSizeXrp(60_000), 300);
+    assert.equal(poolTierSizeXrp(149_999), 300);
+    assert.equal(poolTierSizeXrp(150_000), 400);
+    assert.equal(plannedSize(2000, 1, 40_000), 250);
+    assert.equal(plannedSize(2000, 1, 80_000), 300);
+    assert.equal(plannedSize(2000, 1, 200_000), 400);
   });
 
   it('fits down toward 25 XRP when the planned size fails fee or slippage', () => {
@@ -131,7 +141,7 @@ describe('exits: stop, trail, take-profit, time stop', () => {
     costBasisXrp: 100,
     entryTime: '2026-12-21T00:00:00Z',
     timeStopUtc: '2026-12-21T12:00:00Z',
-    stopLossPrice: 0.92,
+    stopLossPrice: 0.945,
     takeProfitPrice: 1.08,
     peakPriceXrp: 1,
     peakExitValueXrp: 100,
@@ -139,31 +149,31 @@ describe('exits: stop, trail, take-profit, time stop', () => {
     entryFeesAllocatedXrp: 0,
   };
 
-  it('locks 8% stop and uses take-profit price', () => {
+  it('locks 5.5% stop and uses take-profit price', () => {
     const locks = lockedStops(1, 8);
-    assert.equal(locks.stopLossPrice, 0.92);
+    assert.equal(locks.stopLossPrice, 0.945);
     const hit = evaluateExit({
       position: base,
-      livePrice: 0.91,
-      liveExitValue: 91,
-      netUnrealized: -9,
+      livePrice: 0.94,
+      liveExitValue: 94,
+      netUnrealized: -6,
       now: new Date('2026-12-21T01:00:00Z'),
     });
     assert.equal(hit.exitDue, true);
     assert.ok(hit.exitTriggers.includes('stop_loss'));
   });
 
-  it('arms the trailing stop at +1.5% and trails 1.0% below peak with a +0.25% floor', () => {
+  it('arms the trailing stop at +1.25% and trails 0.9% below peak with a +0.25% floor', () => {
     const notYet = evaluateExit({
-      position: { ...base, peakPriceXrp: 1.014 },
-      livePrice: 1.014,
-      liveExitValue: 101.4,
-      netUnrealized: 1.4,
+      position: { ...base, peakPriceXrp: 1.012 },
+      livePrice: 1.012,
+      liveExitValue: 101.2,
+      netUnrealized: 1.2,
       now: new Date('2026-12-21T02:00:00Z'),
     });
     assert.equal(notYet.trailingArmed, false);
     const armed = evaluateExit({
-      position: { ...base, peakPriceXrp: 1.016 },
+      position: { ...base, peakPriceXrp: 1.013 },
       livePrice: 1.012,
       liveExitValue: 101.2,
       netUnrealized: 1.2,
@@ -180,12 +190,77 @@ describe('exits: stop, trail, take-profit, time stop', () => {
     });
     assert.equal(trailHit.trailingArmed, true);
     assert.ok(trailHit.exitTriggers.includes('trailing_stop'));
-    const floor = 1.1 * (1 - 0.01);
+    const floor = 1.1 * (1 - 0.009);
     assert.ok(Math.abs((trailHit.trailingStopPriceXrp || 0) - Math.max(1.0025, floor)) < 1e-9);
     assert.equal(LEVEL5.takeProfitNetPct, 5);
-    assert.equal(LEVEL5.trailingArmPct, 1.5);
-    assert.equal(LEVEL5.trailingTrailPct, 1.0);
+    assert.equal(LEVEL5.trailingArmPct, 1.25);
+    assert.equal(LEVEL5.trailingTrailPct, 0.9);
     assert.equal(LEVEL5.breakevenFloorPct, 0.25);
+  });
+
+  it('takes 50% at +3.0% net and keeps the +5.0% final take-profit', () => {
+    const partial = evaluateExit({
+      position: { ...base, takeProfitPrice: 1.08 },
+      livePrice: 1.031,
+      liveExitValue: 103.1,
+      netUnrealized: 3.1,
+      now: new Date('2026-12-21T02:00:00Z'),
+    });
+    assert.ok(partial.exitTriggers.includes('partial_take_profit_3pct'));
+    assert.equal(partial.partialExit, true);
+    assert.equal(partial.sellFraction, 0.5);
+    const already = evaluateExit({
+      position: { ...base, takeProfitPrice: 1.08, partialTakeProfitTaken: true },
+      livePrice: 1.031,
+      liveExitValue: 103.1,
+      netUnrealized: 3.1,
+      now: new Date('2026-12-21T02:00:00Z'),
+    });
+    assert.equal(already.exitTriggers.includes('partial_take_profit_3pct'), false);
+    const full = evaluateExit({
+      position: { ...base, takeProfitPrice: 1.05 },
+      livePrice: 1.05,
+      liveExitValue: 105,
+      netUnrealized: 5,
+      now: new Date('2026-12-21T02:00:00Z'),
+    });
+    assert.ok(full.exitTriggers.includes('take_profit'));
+    assert.equal(full.partialExit, false);
+    assert.equal(full.sellFraction, 1);
+    assert.equal(LEVEL5.partialTakeProfitNetPct, 3);
+    assert.equal(LEVEL5.takeProfitNetPct, 5);
+  });
+
+  it('exits on 6h momentum when net P&L is <= -1.5% and volume is fading', () => {
+    const hit = evaluateExit({
+      position: base,
+      livePrice: 0.984,
+      liveExitValue: 98.4,
+      netUnrealized: -1.6,
+      now: new Date('2026-12-21T06:00:00Z'),
+      volPaceRatio: 0.8,
+    });
+    assert.ok(hit.exitTriggers.includes('momentum_6h_exit'));
+    const early = evaluateExit({
+      position: base,
+      livePrice: 0.984,
+      liveExitValue: 98.4,
+      netUnrealized: -1.6,
+      now: new Date('2026-12-21T05:00:00Z'),
+      volPaceRatio: 0.8,
+    });
+    assert.equal(early.exitTriggers.includes('momentum_6h_exit'), false);
+    const rising = evaluateExit({
+      position: base,
+      livePrice: 0.984,
+      liveExitValue: 98.4,
+      netUnrealized: -1.6,
+      now: new Date('2026-12-21T06:00:00Z'),
+      volPaceRatio: 1.1,
+    });
+    assert.equal(rising.exitTriggers.includes('momentum_6h_exit'), false);
+    assert.equal(LEVEL5.momentumExitHours, 6);
+    assert.equal(LEVEL5.momentumExitMaxNetPct, -1.5);
   });
 
   it('takes profit at the locked TP price', () => {

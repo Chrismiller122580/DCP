@@ -4,27 +4,37 @@ export const LEVEL5 = {
   riskLevel: 5,
   minPoolXrp: 25_000,
   min24hVolumeXrp: 5_000,
-  entryMoveMinPct: 3.5,
-  entryMoveMaxPct: 20,
+  entryMoveMinPct: 2.5,
+  entryMoveMaxPct: 12.0,
   minVolPaceRatio: 1.0,
   maxSpreadPct: 2.0,
   maxEntrySlippagePct: 1.25,
   positionSizePctOfSpendable: 40,
   maxPositionXrp: 400,
+  poolTierSmallMaxXrp: 60_000,
+  poolTierMidMaxXrp: 150_000,
+  poolTierSmallSizeXrp: 250,
+  poolTierMidSizeXrp: 300,
+  poolTierLargeSizeXrp: 400,
   minTradeXrp: 25,
   maxOpenPositions: 4,
   maxOpenPositionsFifthSlot: 5,
   fifthSlotSpendableXrp: 600,
   minSpendableBufferXrp: 10,
   trustlineReserveXrp: 0.2,
-  stopLossPct: 8,
+  stopLossPct: 5.5,
   takeProfitNetPct: 5,
   takeProfitBasis: 'net_after_costs' as const,
-  trailingArmPct: 1.5,
-  trailingTrailPct: 1.0,
+  partialTakeProfitNetPct: 3.0,
+  partialTakeProfitFraction: 0.5,
+  trailingArmPct: 1.25,
+  trailingTrailPct: 0.9,
   breakevenFloorPct: 0.25,
   timeStopFlatHours: 12,
   timeStopHardCapHours: 24,
+  momentumExitHours: 6,
+  momentumExitMaxNetPct: -1.5,
+  momentumExitMaxVolPace: 1.0,
   dailyLossLimitXrp: 80,
   cooldownAfterStopHours: 0,
   reentryCooldownHours: 6,
@@ -44,6 +54,8 @@ export const LEVEL5 = {
   sizeToFit: true,
   /** Smart 12h time-stop may sell this far below cost. */
   timeStopMaxLossPct: 2.0,
+  /** 6h momentum exits may sell this far below cost so a -1.5% trigger plus slip still clears /execute. */
+  momentumExitMaxLossPct: 4.0,
   /** Matches live desk sell slip of 0.97 on non-TP exits. */
   exitSlippagePct: 3.0,
   /** Stop-loss and 24h hard-cap sells may go this far below cost (stop + exit slip). */
@@ -90,4 +102,12 @@ export function maxOpenSlots(spendableXrp?: number | null, savedMaxHoldings?: un
     return LEVEL5.maxOpenPositionsFifthSlot;
   }
   return base;
+}
+
+/** Pool-tiered Level 5 size cap: 250 / 300 / 400 XRP by AMM pool depth. */
+export function poolTierSizeXrp(poolXrp: number): number {
+  if (!(poolXrp >= LEVEL5.minPoolXrp)) return 0;
+  if (poolXrp < LEVEL5.poolTierSmallMaxXrp) return LEVEL5.poolTierSmallSizeXrp;
+  if (poolXrp < LEVEL5.poolTierMidMaxXrp) return LEVEL5.poolTierMidSizeXrp;
+  return LEVEL5.poolTierLargeSizeXrp;
 }

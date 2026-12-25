@@ -63,6 +63,7 @@ export type OpenPosition = {
   peakExitValueXrp: number | null;
   breakevenActive: boolean;
   entryFeesAllocatedXrp: number;
+  partialTakeProfitTaken?: boolean;
   exitReason?: string;
   closedAt?: string;
 };
@@ -104,6 +105,8 @@ export type ExitEval = {
   exitDue: boolean;
   exitTriggers: string[];
   nearStop: boolean;
+  partialExit: boolean;
+  sellFraction: number;
 };
 
 export type GuardResult = {
