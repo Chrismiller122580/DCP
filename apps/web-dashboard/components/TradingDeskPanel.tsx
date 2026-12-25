@@ -15,6 +15,7 @@ import {
   type DeskPosition,
   type SellAction,
 } from '@/lib/desk/openPositions';
+import { currencyKeys, decodeCurrency } from '@/lib/currency';
 
 
 type ScanRow = { token?: string; passed?: boolean; reason?: string };
@@ -125,11 +126,7 @@ const WALLET = 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71';
 const PROCEEDS = 'rDBKBf4sZ1gfkZ82jzKHzjVhssnEcNcesw';
 
 function currencyCode(c: string) {
-  if (!c || c.length <= 3) return c;
-  try {
-    const bytes = c.match(/.{2}/g)?.map(h => parseInt(h, 16)) || [];
-    return String.fromCharCode(...bytes).replace(/\0/g, '').trim() || c;
-  } catch { return c; }
+  return decodeCurrency(c);
 }
 const PREF_KEY = 'dcp-trading-prefs';
 
@@ -891,6 +888,11 @@ export function TradingDeskPanel() {
     const token = String(row?.token || '').toUpperCase();
     if (token && token !== 'XRP' && Math.abs(Number(row?.amount)) > 0) heldNames.add(token);
   }
+  const openedLineKeys = new Set(lines.flatMap((row) => currencyKeys(String(row?.token || row?.currency || ''))));
+  const openLineSuggestions = lineSuggestions.filter((row) => {
+    const keys = currencyKeys(String(row?.token || ''));
+    return keys.length > 0 && !keys.some((key) => openedLineKeys.has(key));
+  });
   const scoredBook = scanReasons.map((r: any) => scoreToken(r, rules));
   const dismissedNames = new Set(dismissed.filter((row) => Date.now() - new Date(row.at).getTime() < 24 * 60 * 60 * 1000).map((row) => row.token.toUpperCase()));
   const openBook = scoredBook.filter((r) => !heldNames.has(String(r.token || '').toUpperCase()) && !dismissedNames.has(String(r.token || '').toUpperCase()));
@@ -1038,10 +1040,10 @@ export function TradingDeskPanel() {
         <button type="button" onClick={() => setShowUsd(v => !v)} className="text-cyan-300" aria-label={showUsd ? 'Show amounts in XRP' : 'Show amounts in USD'}>{showUsd ? 'USD' : 'XRP'}</button>
       </div>
       <div className="text-sm text-cyan-100 mb-4">{bookLine}</div>
-      {lineSuggestions.length > 0 && (
+      {openLineSuggestions.length > 0 && (
         <div className="rounded-xl border border-amber-400/50 bg-amber-950/30 px-3 py-3 mb-3">
           <div className="text-xs tracking-widest text-amber-200">OPEN A LINE</div>
-          {lineSuggestions.map((row) => (
+          {openLineSuggestions.map((row) => (
             <div key={row.token} className="mt-2">
               <div className="text-lg font-semibold text-white">{row.token}</div>
               <div className="text-sm text-amber-100">{row.reason}</div>

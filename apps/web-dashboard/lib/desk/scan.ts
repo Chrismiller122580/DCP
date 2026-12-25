@@ -1,4 +1,5 @@
 import { tokenName } from './currency';
+import { currencyKeys } from '../currency';
 import { dismissedSkipReason, isDismissedToken } from './dismissed';
 import { applyEntryFilters, fourHourUptrend, slippageOk, spreadOk } from './filters';
 import { feeMargin, sizeFit, spreadPct } from './market';
@@ -45,7 +46,8 @@ export async function scanUniverse(opts: {
     const snap = snapOf(raw);
     if (!snap.currency || !snap.issuer) continue;
     const filt = applyEntryFilters(snap, opts.held);
-    const hasTl = opts.trust.has(`${snap.currency.toUpperCase()}|${snap.issuer}`);
+    const hasTl = currencyKeys(snap.currency).some((key) => opts.trust.has(`${key}|${snap.issuer}`))
+      || currencyKeys(snap.token).some((key) => opts.trust.has(`${key}|${snap.issuer}`));
     const row: ScanRow = {
       token: snap.token,
       currency: snap.currency,

@@ -1,15 +1,7 @@
+import { decodeCurrency as decodeShared } from '../currency';
+
 export function decodeCurrency(code: string): string {
-  const c = String(code || '');
-  if (!c) return c;
-  if (c.length === 40) {
-    try {
-      const name = Buffer.from(c, 'hex').toString('utf8').replace(/\0/g, '').trim();
-      return name || c;
-    } catch {
-      return c;
-    }
-  }
-  return c;
+  return decodeShared(code);
 }
 
 export function tokenName(currency: string, fallback?: string): string {
