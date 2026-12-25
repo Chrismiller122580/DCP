@@ -4,9 +4,15 @@ import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
+import {
+  isTutorialDismissed,
+  setTutorialDismissed,
+  shouldShowTraderTutorial,
+  tutorialMemberKey,
+} from '@/lib/traderTutorial';
 
 type Service = { feePct: number; feeWallet: string; adminCode: string; xamanReady: boolean; joinUrl: string };
-type Member = { name: string; email: string; wallet: string; code: string; referredBy: string | null; token: string };
+type Member = { id?: string; name: string; email: string; wallet: string; code: string; referredBy: string | null; token: string };
 type Name = { token: string; currency: string; issuer: string };
 type Holding = Name & { balance: string };
 
@@ -35,13 +41,19 @@ export default function TradePage() {
   const [tokens, setTokens] = useState('');
   const [note, setNote] = useState('');
   const [copied, setCopied] = useState(false);
+  const [tutorialDismissed, setTutorialDismissedState] = useState(false);
+
+  function applyMember(next: Member | null) {
+    setMember(next);
+    setTutorialDismissedState(next ? isTutorialDismissed(localStorage, tutorialMemberKey(next)) : false);
+  }
 
   useEffect(() => {
     const ref = new URLSearchParams(window.location.search).get('ref') || '';
     if (ref) setReferredBy(ref.toUpperCase());
     const saved = localStorage.getItem('dcp-member');
     if (saved) {
-      try { setMember(JSON.parse(saved)); } catch { /* ignore */ }
+      try { applyMember(JSON.parse(saved)); } catch { /* ignore */ }
     }
     fetch('/api/v1/public/service').then((r) => r.json()).then(setService).catch(() => {});
   }, []);
@@ -72,7 +84,7 @@ export default function TradePage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not open the desk.');
       localStorage.setItem('dcp-member', JSON.stringify(data.member));
-      setMember(data.member);
+      applyMember(data.member);
       if (data.service) setService(data.service);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not open the desk.');
@@ -92,8 +104,18 @@ export default function TradePage() {
 
   function signOut() {
     localStorage.removeItem('dcp-member');
-    setMember(null);
+    applyMember(null);
     setNote('');
+  }
+
+  function hideTutorial() {
+    setTutorialDismissed(localStorage, tutorialMemberKey(member), true);
+    setTutorialDismissedState(true);
+  }
+
+  function showTutorial() {
+    setTutorialDismissed(localStorage, tutorialMemberKey(member), false);
+    setTutorialDismissedState(false);
   }
 
   const choice = traded.find((row) => row.token + row.issuer === picked);
@@ -137,18 +159,6 @@ export default function TradePage() {
           {service ? <span className="text-dcp-teal"> {service.feeWallet.slice(0, 6)}…{service.feeWallet.slice(-4)}</span> : null}.
         </p>
 
-        <ol className="mt-8 space-y-3">
-          {STEPS.map((step, i) => (
-            <li key={step.title} className="card p-4 flex gap-4">
-              <div className="text-dcp-teal font-semibold">{i + 1}</div>
-              <div>
-                <div className="font-medium">{step.title}</div>
-                <p className="text-sm text-zinc-400 mt-1">{step.body}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
-
         {!member && (
           <form onSubmit={join} className="card p-5 mt-8 space-y-3">
             <h2 className="text-xl font-semibold">Open your desk</h2>
@@ -159,7 +169,37 @@ export default function TradePage() {
             {error && <div className="text-red-300 text-sm">{error}</div>}
             <button className="btn btn-primary w-full py-3" disabled={busy}>{busy ? 'Opening…' : 'Create my desk'}</button>
             <p className="text-xs text-zinc-500">Same email and wallet will open the desk you already created.</p>
+            <p className="text-sm text-zinc-400">
+              Already have a desk?{' '}
+              <Link href="/login" className="text-dcp-teal hover:underline">Sign in</Link>
+            </p>
           </form>
+        )}
+
+        {shouldShowTraderTutorial({ signedIn: !!member, dismissed: tutorialDismissed }) && (
+          <div className="mt-8">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-xl font-semibold">Setup walkthrough</h2>
+              <button type="button" onClick={hideTutorial} className="text-sm text-dcp-teal">Hide walkthrough</button>
+            </div>
+            <ol className="mt-4 space-y-3">
+              {STEPS.map((step, i) => (
+                <li key={step.title} className="card p-4 flex gap-4">
+                  <div className="text-dcp-teal font-semibold">{i + 1}</div>
+                  <div>
+                    <div className="font-medium">{step.title}</div>
+                    <p className="text-sm text-zinc-400 mt-1">{step.body}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+
+        {member && tutorialDismissed && (
+          <p className="mt-6 text-sm">
+            <button type="button" onClick={showTutorial} className="text-dcp-teal hover:underline">Show setup walkthrough</button>
+          </p>
         )}
 
         {member && (

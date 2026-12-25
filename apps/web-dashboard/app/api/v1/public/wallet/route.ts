@@ -1,11 +1,7 @@
 import { NextResponse } from 'next/server';
 import { TRADING_WALLET } from '@/lib/signer/rules';
 import { validWallet } from '@/lib/publicDesk';
-
-function decodeCurrency(value: string) {
-  if (!value || value.length <= 3) return value;
-  try { return Buffer.from(value, 'hex').toString('utf8').replace(/\0/g, '').trim() || value; } catch { return value; }
-}
+import { decodeCurrency } from '@/lib/currency';
 
 async function rpc(method: string, params: object) {
   const res = await fetch('https://xrplcluster.com', {

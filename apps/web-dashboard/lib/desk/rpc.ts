@@ -1,6 +1,7 @@
 import { TRADING_WALLET } from './rules';
 import { bookFromOffers } from './market';
 import type { Market } from './types';
+import { fetchAccountLines } from '@/lib/trustLines';
 
 const RPCS = ['https://xrplcluster.com', 'https://s1.ripple.com:51234'];
 
@@ -42,8 +43,7 @@ export async function accountInfo() {
 }
 
 export async function accountLines() {
-  const result = await rpc('account_lines', { account: TRADING_WALLET, ledger_index: 'validated', limit: 400 });
-  return (result.lines as { currency: string; account: string; balance: string; limit: string }[]) || [];
+  return fetchAccountLines(TRADING_WALLET);
 }
 
 export async function validatedLedger(): Promise<number> {

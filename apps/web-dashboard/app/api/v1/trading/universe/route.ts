@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getTrading, setTrading } from '@/lib/tradingStore';
 import { isAdmin } from '@/lib/desk/auth';
+import { decodeCurrency, hasTrustLine, indexTrustLines } from '@/lib/currency';
+import { fetchAccountLines } from '@/lib/trustLines';
 
-const WALLET = 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71';
 const FALLBACK = ['BEAR','BCHAMP','FUZZY','PHNIX','EVR','XAH','DROP','FARM','PHX','RLUSD','BTC','SOLO','CORE','CSC','VGB','ETH','ELS'];
 
 async function marketNames() {
@@ -32,32 +33,19 @@ function clean(list: unknown) {
   return out;
 }
 
-function decodeCurrency(c: string) {
-  if (!c || c.length <= 3) return c;
-  try {
-    return Buffer.from(c, 'hex').toString('utf8').replace(/\0/g, '').trim() || c;
-  } catch {
-    return c;
-  }
-}
-
 async function trustLines() {
-  const res = await fetch('https://xrplcluster.com', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ method: 'account_lines', params: [{ account: WALLET, ledger_index: 'validated', limit: 400 }] }),
-  });
-  const data = await res.json();
+  const raw = await fetchAccountLines();
+  const index = indexTrustLines(raw);
   const lines = new Map<string, string>();
-  for (const line of data?.result?.lines || []) {
+  for (const line of raw) {
     const token = decodeCurrency(String(line.currency || '')).toUpperCase();
     if (token) lines.set(token, String(line.account || ''));
   }
-  return lines;
+  return { lines, index };
 }
 
 async function catalogFor(enabled: Set<string>, off: Set<string>) {
-  const lines = await trustLines();
+  const { lines, index } = await trustLines();
   const reasons = await getTrading('scan-reasons', []);
   const scanned = new Set<string>();
   if (Array.isArray(reasons)) {
@@ -68,7 +56,8 @@ async function catalogFor(enabled: Set<string>, off: Set<string>) {
   }
   const names = [...new Set([...lines.keys(), ...scanned, ...(await marketNames()), ...enabled])];
   const catalog = names.map((token) => {
-    const tradable = lines.has(token);
+    const issuer = lines.get(token);
+    const tradable = hasTrustLine(index, token, issuer) || hasTrustLine(index, token);
     const reason = tradable
       ? 'Ready. Trust line is set.'
       : scanned.has(token)
@@ -105,7 +94,7 @@ export async function GET(request: Request) {
     const stored = await getTrading('universe', null);
     const off = new Set(clean(stored?.off));
     const enabled = new Set(clean(stored?.tokens));
-    const { lines } = await catalogFor(enabled, off);
+    const { lines } = await trustLines();
     for (const token of lines.keys()) if (!off.has(token)) enabled.add(token);
     const { catalog } = await catalogFor(enabled, off);
     const tokens = catalog.filter((row) => row.enabled).map((row) => row.token);

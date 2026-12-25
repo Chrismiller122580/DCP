@@ -5,15 +5,7 @@ function grab(re: RegExp, text: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
-export function decodeCurrency(code: string) {
-  if (!code || code.length <= 3) return code.toUpperCase();
-  try {
-    const name = Buffer.from(code, 'hex').toString('utf8').replace(/\0/g, '').trim();
-    return (name || code).toUpperCase();
-  } catch {
-    return code.toUpperCase();
-  }
-}
+export { decodeCurrency } from '@/lib/currency';
 
 function field(row: Record<string, unknown> | null, keys: string[]): number | null {
   if (!row) return null;

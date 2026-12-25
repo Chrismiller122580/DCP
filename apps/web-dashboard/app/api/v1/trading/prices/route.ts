@@ -1,31 +1,11 @@
 import { NextResponse } from 'next/server';
 import { getTrading, setTrading } from '@/lib/tradingStore';
 import { isAdmin } from '@/lib/desk/auth';
+import { hasTrustLine } from '@/lib/currency';
+import { loadTrustLineIndex } from '@/lib/trustLines';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
-
-const WALLET = 'rNBYkS1ZHSekLLoFHGAvbTtgAaXXi9Fm71';
-
-function decodeCurrency(c: string) {
-  if (!c || c.length <= 3) return c;
-  try { return Buffer.from(c, 'hex').toString('utf8').replace(/\0/g, '').trim() || c; } catch { return c; }
-}
-
-async function trustLines() {
-  const res = await fetch('https://xrplcluster.com', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ method: 'account_lines', params: [{ account: WALLET, ledger_index: 'validated', limit: 400 }] }),
-  });
-  const data = await res.json();
-  const lines = new Set<string>();
-  for (const line of data?.result?.lines || []) {
-    const token = decodeCurrency(String(line.currency || '')).toUpperCase();
-    if (token) lines.add(token);
-  }
-  return lines;
-}
 
 async function quote(symbol: string) {
   const res = await fetch('https://api.dexscreener.com/latest/dex/search?q=' + encodeURIComponent(symbol), { cache: 'no-store' });
@@ -38,6 +18,7 @@ async function quote(symbol: string) {
   const h6 = Number(best.volume?.h6 || 0);
   return {
     token: symbol,
+    issuer: best.baseToken?.address || best.baseToken?.issuer || undefined,
     move: best.priceChange?.h24 == null ? null : Number(best.priceChange.h24),
     pace: h24 > 0 ? (h6 * 4) / h24 : null,
     pool: best.liquidity?.quote == null ? null : Number(best.liquidity.quote),
@@ -60,7 +41,12 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const minMove = Number(url.searchParams.get('minMove') || '1');
   const minPace = Number(url.searchParams.get('minPace') || '1');
-  const lines = await trustLines();
+  let lines;
+  try {
+    lines = await loadTrustLineIndex();
+  } catch (e: any) {
+    return NextResponse.json({ error: e.message || 'Could not read trust lines' }, { status: 502 });
+  }
   const cached = await getTrading('price-board', null);
   const age = cached?.at ? Date.now() - new Date(cached.at).getTime() : Infinity;
   let raw = Array.isArray(cached?.rows) ? cached.rows : null;
@@ -72,7 +58,8 @@ export async function GET(request: Request) {
     await setTrading('price-board', { at: new Date().toISOString(), rows: raw });
   }
   const rows = (raw || []).map((row: any) => {
-    const tradable = lines.has(row.token);
+    const token = String(row.token || '').toUpperCase();
+    const tradable = hasTrustLine(lines, token, row.issuer) || hasTrustLine(lines, token);
     const move = row.move == null ? null : Number(row.move);
     const pace = row.pace == null ? null : Number(row.pace);
     const pool = row.pool == null ? null : Number(row.pool);
@@ -82,7 +69,7 @@ export async function GET(request: Request) {
     const reason = suggest
       ? `Open a trust line in Xaman. ${price}, pool ${Math.round(pool || 0).toLocaleString()} XRP.`
       : tradable ? 'Trust line is set.' : 'No trust line.';
-    return { ...row, tradable, suggest, price, reason };
+    return { ...row, token, tradable, suggest, price, reason };
   });
   rows.sort((a: any, b: any) => Number(b.suggest) - Number(a.suggest) || Number(b.tradable) - Number(a.tradable) || String(a.token).localeCompare(String(b.token)));
   return NextResponse.json({ rows, suggestions: rows.filter((row: any) => row.suggest) });
