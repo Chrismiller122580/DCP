@@ -383,5 +383,7 @@ describe('CRON_SECRET enforcement', () => {
     process.env.CRON_SECRET = 'cron-secret-value';
     assert.equal(isCronAuthorized(req('/api/cron/trade', { headers: { authorization: 'Bearer nope' } })), false);
     assert.equal(isCronAuthorized(req('/api/cron/sweep', { headers: { authorization: 'Bearer cron-secret-value' } })), true);
+    assert.equal(isCronAuthorized(req('/api/cron/members', { headers: { authorization: 'Bearer cron-secret-value' } })), true);
+    assert.equal(isCronAuthorized(req('/api/cron/members')), false);
   });
 });

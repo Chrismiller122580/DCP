@@ -1,14 +1,22 @@
 import { loadDesk, validWallet } from '@/lib/publicDesk';
 import {
   loadMemberAutoConfig,
+  loadMemberStatus,
   publicMemberAutoConfig,
   saveMemberAutoConfig,
   type MemberAutoConfig,
+  type MemberAutoMode,
 } from '@/lib/memberAuto';
 import { generateMemberEnvelope, loadMemberPublicKey } from '@/lib/signer/memberKey';
 import { accountRegularKey } from '@/lib/ledgerAccount';
-import { createXamanPayload } from '@/lib/xaman';
+import { createXamanPayload, getXamanPayload } from '@/lib/xaman';
 import type { Member } from '@/lib/publicDesk';
+import {
+  buildMemberFeeTopupTx,
+  creditMemberFeeTopup,
+  loadMemberFeeLedger,
+  rememberMemberFeeTopup,
+} from '@/lib/memberFees';
 
 function xamanCreds(desk: { xamanKey: string; xamanSecret: string }) {
   const key = desk.xamanKey || process.env.XAMAN_API_KEY || '';
@@ -19,6 +27,10 @@ function xamanCreds(desk: { xamanKey: string; xamanSecret: string }) {
 export async function memberAutoSnapshot(member: Member) {
   const config = await loadMemberAutoConfig(member.id);
   const signer = await loadMemberPublicKey(member.id);
+  const [status, fees] = await Promise.all([
+    loadMemberStatus(member.id),
+    loadMemberFeeLedger(member.id),
+  ]);
   return {
     wallet: member.wallet,
     signer: {
@@ -26,7 +38,13 @@ export async function memberAutoSnapshot(member: Member) {
       publicKey: signer.publicKey,
       provisioned: !!signer.address,
     },
-    config: publicMemberAutoConfig(config),
+    config: publicMemberAutoConfig({ ...config, feeBalanceXrp: fees.balanceXrp, feePct: fees.feePct }),
+    status,
+    fees: {
+      balanceXrp: fees.balanceXrp,
+      feePct: fees.feePct,
+      pendingTopup: fees.pendingTopup,
+    },
   };
 }
 
@@ -95,6 +113,7 @@ export async function createMemberRegularKeyPayload(member: Member, action: 'set
   await saveMemberAutoConfig(member.id, {
     ...config,
     enabled: false,
+    mode: 'shadow',
     regularKeyVerifiedAt: null,
   });
 
@@ -124,6 +143,7 @@ export async function verifyMemberRegularKey(member: Member) {
     regularKey: signer.address,
     regularKeyVerifiedAt: matched ? new Date().toISOString() : null,
     enabled: matched ? config.enabled : false,
+    mode: matched ? config.mode : 'shadow',
   });
 
   if (!matched) {
@@ -155,10 +175,6 @@ export async function updateMemberAutoSettings(member: Member, body: Record<stri
 
   if (body.minTradeXrp != null) next.minTradeXrp = Number(body.minTradeXrp);
   if (body.maxTradeXrp != null) next.maxTradeXrp = Number(body.maxTradeXrp);
-  if (typeof body.mode === 'string' && body.mode !== 'shadow') {
-    return { ok: false as const, status: 400, error: 'Member auto trade stays in shadow mode in this phase.', code: 'SHADOW_ONLY', config: publicMemberAutoConfig(config) };
-  }
-  next.mode = 'shadow';
   next.feePct = 0;
   next.feeModel = 'prepaid';
 
@@ -182,6 +198,90 @@ export async function updateMemberAutoSettings(member: Member, body: Record<stri
     }
   }
 
+  if (typeof body.mode === 'string') {
+    const requested = body.mode as MemberAutoMode;
+    if (requested !== 'shadow' && requested !== 'live') {
+      return { ok: false as const, status: 400, error: 'Mode must be shadow or live.', code: 'MODE_INVALID', config: publicMemberAutoConfig(config) };
+    }
+    if (requested === 'live') {
+      const verified = await verifyMemberRegularKey(member);
+      if (!verified.ok) {
+        return {
+          ok: false as const,
+          status: verified.status,
+          error: 'Live mode needs a verified on-ledger RegularKey.',
+          code: verified.code || 'REGULAR_KEY_UNVERIFIED',
+          config: verified.config,
+        };
+      }
+      next.regularKey = verified.regularKey;
+      next.regularKeyVerifiedAt = verified.verifiedAt;
+      next.mode = 'live';
+    } else {
+      next.mode = 'shadow';
+    }
+  }
+
   const saved = await saveMemberAutoConfig(member.id, next);
   return { ok: true as const, config: publicMemberAutoConfig(saved) };
+}
+
+export async function createMemberFeeTopupPayload(member: Member, xrp: number) {
+  const desk = await loadDesk();
+  const creds = xamanCreds(desk);
+  if (!creds.ready) {
+    return { ok: false as const, status: 503, error: 'Xaman signing is not connected yet.', code: 'XAMAN_NOT_CONFIGURED' };
+  }
+  let txjson;
+  try {
+    txjson = buildMemberFeeTopupTx({ wallet: member.wallet, feeWallet: desk.feeWallet, xrp });
+  } catch (e) {
+    return { ok: false as const, status: 400, error: e instanceof Error ? e.message : 'Invalid top-up amount.' };
+  }
+  const created = await createXamanPayload({
+    key: creds.key,
+    secret: creds.secret,
+    txjson,
+    submit: true,
+    expireMinutes: 15,
+    instruction: 'Approve this prepaid auto-trade fee top-up in Xaman. The automated signer cannot send payments.',
+  });
+  if (!created.ok) return { ok: false as const, status: 502, error: created.error };
+  await rememberMemberFeeTopup(member.id, created.payload.uuid, Number(xrp));
+  return {
+    ok: true as const,
+    url: created.payload.url,
+    qr: created.payload.qr || null,
+    uuid: created.payload.uuid,
+    xrp: Number(xrp),
+    feeWallet: desk.feeWallet,
+    txjson,
+  };
+}
+
+export async function confirmMemberFeeTopup(member: Member, uuid: string) {
+  const desk = await loadDesk();
+  const creds = xamanCreds(desk);
+  if (!creds.ready) {
+    return { ok: false as const, status: 503, error: 'Xaman signing is not connected yet.', code: 'XAMAN_NOT_CONFIGURED' };
+  }
+  const payload = await getXamanPayload({ key: creds.key, secret: creds.secret, uuid });
+  if (!payload.ok) return { ok: false as const, status: 502, error: payload.error };
+  if (!payload.status.resolved) {
+    return { ok: true as const, pending: true, signed: false };
+  }
+  if (!payload.status.signed) {
+    return { ok: false as const, status: 409, error: 'The prepaid top-up was not signed.', code: 'TOPUP_UNSIGNED' };
+  }
+  const credited = await creditMemberFeeTopup({
+    memberId: member.id,
+    wallet: member.wallet,
+    signedAccount: payload.status.account,
+    uuid,
+    txHash: payload.status.hex,
+  });
+  if (!credited.ok) {
+    return { ok: false as const, status: 409, error: credited.error, code: credited.code };
+  }
+  return { ok: true as const, pending: false, credited: credited.credited, fees: credited.ledger };
 }
