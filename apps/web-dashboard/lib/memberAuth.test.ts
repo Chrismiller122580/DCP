@@ -350,11 +350,19 @@ describe('member signer allowlist', () => {
     const large = validateMemberSignedTx({
       TransactionType: 'OfferCreate',
       Account: MEMBER_WALLET,
-      TakerPays: '500000000',
-      TakerGets: { currency: 'FUZZY', issuer: OTHER_WALLET, value: '1' },
+      TakerGets: '500000000',
+      TakerPays: { currency: 'FUZZY', issuer: OTHER_WALLET, value: '1' },
     }, limits);
     assert.equal(large.ok, false);
     if (!large.ok) assert.equal(large.code, 'TRADE_TOO_LARGE');
+
+    const stopSell = validateMemberSignedTx({
+      TransactionType: 'OfferCreate',
+      Account: MEMBER_WALLET,
+      TakerPays: '20000000',
+      TakerGets: { currency: 'FUZZY', issuer: OTHER_WALLET, value: '1' },
+    }, limits);
+    assert.equal(stopSell.ok, true);
   });
 });
 
