@@ -1,6 +1,7 @@
 import { getTrading, setTrading } from '@/lib/tradingStore';
 import { submitOffer } from '@/lib/signer/submit';
 import { loadSwitches } from '@/lib/trading/switches';
+import { formatXrplIouValue } from '@/lib/xrplIou';
 
 type Position = {
   token?: string;
@@ -35,7 +36,7 @@ async function bestBid(currency: string, issuer: string): Promise<number | null>
 }
 
 function tokensOf(amount: number) {
-  return amount.toFixed(6).replace(/\.?0+$/, '');
+  return formatXrplIouValue(amount, { roundDown: true });
 }
 
 type BuyRow = { token?: string; ok?: boolean; tokens?: string | number; xrp?: number };

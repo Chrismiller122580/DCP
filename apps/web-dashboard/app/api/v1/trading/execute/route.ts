@@ -12,6 +12,7 @@ import { decryptSeed, type KeyEnvelope } from '@/lib/signer/key';
 import { isAdmin, requireAdmin } from '@/lib/desk/auth';
 import { alignedCooldownHours, alignedMaxHoldings, LEVEL5, maxOpenSlots } from '@/lib/desk/rules';
 import { evaluateSellGuard, sellGuardRejectBody } from '@/lib/desk/sellGuard';
+import { normalizeOfferCreateIouAmounts } from '@/lib/xrplIou';
 import { spendableXrp } from '@/lib/desk/pnl';
 
 function tokenAmount(field: unknown): { currency: string; issuer: string; value: number } | null {
@@ -90,7 +91,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, code: 'KEY_NOT_AUTHORIZED' }, { status: 409 });
   }
 
-  const tx = body.tx;
+  const tx = body.tx && body.tx.TransactionType === 'OfferCreate' ? normalizeOfferCreateIouAmounts(body.tx) : body.tx;
   if (!tx || !ALLOWED.has(tx.TransactionType)) {
     return NextResponse.json({ ok: false, code: 'TX_TYPE_FORBIDDEN' }, { status: 400 });
   }
@@ -113,7 +114,7 @@ export async function POST(request: Request) {
     const live = await getTrading('desk-live', null);
     const maxSpreadPct = savedMaxSpreadPct(limits);
     const deskRules: DeskRules = {
-      min24hMove: deskNum(live?.rules?.min24hMove ?? limits?.min24hMove, 3),
+      min24hMove: deskNum(live?.rules?.min24hMove ?? limits?.min24hMove, LEVEL5.entryMoveMinPct),
       minVolumePace: deskNum(live?.rules?.minVolumePace ?? limits?.minVolumePace, 1),
       maxSpreadPct,
     };
@@ -261,10 +262,12 @@ export async function GET(request: Request) {
       requestFields: ['exitReason', 'exit_reason', 'reason', 'why', 'exitTriggers', 'metadata.exitReason', 'hardCap', 'ageHours'],
       smartTimeStopReasons: ['smart_time_stop', 'time_stop'],
       smartTimeStopMaxLossPct: LEVEL5.timeStopMaxLossPct,
+      momentumExitReasons: ['momentum_6h_exit'],
+      momentumExitMaxLossPct: LEVEL5.momentumExitMaxLossPct,
       hardCapReasons: ['smart_time_stop_24h_cap', 'time_stop_24h', 'hard_time_stop'],
       stopLossReasons: ['stop_loss', 'stop'],
       stopAndCapMaxLossPct: LEVEL5.stopAndCapMaxLossPct,
-      note: 'Pass a reasoned exit on POST /execute. Unreasoned sells below cost stay blocked. Smart time-stop may sell up to 2% below cost. 24h hard-cap and stop-loss may sell down to the 8% stop plus 3% exit slip.',
+      note: 'Pass a reasoned exit on POST /execute. Unreasoned sells below cost stay blocked. Smart time-stop may sell up to 2% below cost. 6h momentum exits may sell up to 4% below cost. 24h hard-cap and stop-loss may sell down to the 5.5% stop plus exit slip, within the existing 11% ceiling. Partial take-profit sells at or above cost pass cleanly.',
     },
     sizeToFit: true,
     sizeNote: 'If 400 XRP fails the 1.25% slippage cap or 2x fee coverage, send a smaller buy between the min and the max. Do not skip the name.',

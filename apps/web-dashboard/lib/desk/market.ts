@@ -1,4 +1,4 @@
-import { LEVEL5, SIZE_FIT_STEPS } from './rules';
+import { LEVEL5, SIZE_FIT_STEPS, poolTierSizeXrp } from './rules';
 import type { BookLevel, Market } from './types';
 
 export function tokAmt(amount: unknown): number {
@@ -239,8 +239,9 @@ export function sizeFit(
   return { fitted: null, margin: null };
 }
 
-export function plannedSize(spendable: number, goalTaper = 1): number {
-  const raw = Math.min((LEVEL5.positionSizePctOfSpendable / 100) * spendable, LEVEL5.maxPositionXrp) * goalTaper;
+export function plannedSize(spendable: number, goalTaper = 1, poolXrp?: number | null): number {
+  const poolCap = poolXrp == null ? LEVEL5.maxPositionXrp : poolTierSizeXrp(poolXrp) || LEVEL5.maxPositionXrp;
+  const raw = Math.min((LEVEL5.positionSizePctOfSpendable / 100) * spendable, LEVEL5.maxPositionXrp, poolCap) * goalTaper;
   return Math.floor(raw * 1e6) / 1e6;
 }
 

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { authenticateMember } from '@/lib/memberAuth';
+import { formatXrplIouValue } from '@/lib/xrplIou';
 
 function hexMemo(text: string) {
   return Buffer.from(text, 'utf8').toString('hex').toUpperCase();
@@ -37,7 +38,7 @@ export async function POST(request: Request) {
 
   const currency = String(body.currency || '').trim();
   const issuer = String(body.issuer || '').trim();
-  const tokens = String(body.tokens || '').trim();
+  const tokens = formatXrplIouValue(String(body.tokens || '').trim(), { roundDown: true });
   const tradeTx = currency && issuer && Number(tokens) > 0
     ? {
         TransactionType: 'OfferCreate',

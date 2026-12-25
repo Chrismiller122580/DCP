@@ -2,6 +2,7 @@ import { Client, Wallet } from 'xrpl';
 import { getTrading } from '@/lib/tradingStore';
 import { decryptSeed, type KeyEnvelope } from '@/lib/signer/key';
 import { TRADING_WALLET, validate, type SignRequest } from '@/lib/signer/rules';
+import { formatXrplIouValue } from '@/lib/xrplIou';
 
 export async function submitOffer(opts: {
   token: string;
@@ -30,7 +31,7 @@ export async function submitOffer(opts: {
   if (!envelope) return { ok: false as const, code: 'KEY_NOT_AUTHORIZED' };
 
   const drops = String(Math.round(opts.xrp * 1_000_000));
-  const tokenAmount = { currency: opts.currency, issuer: opts.issuer, value: opts.tokens };
+  const tokenAmount = { currency: opts.currency, issuer: opts.issuer, value: formatXrplIouValue(opts.tokens, { roundDown: true }) };
   const client = new Client('wss://xrplcluster.com');
   try {
     await client.connect();
