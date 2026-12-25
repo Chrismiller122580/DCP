@@ -13,6 +13,15 @@ function isoTime(v: unknown): string | null {
   return Number.isFinite(t) ? new Date(t).toISOString() : null;
 }
 
+function optionalText(...values: unknown[]): string | null {
+  for (const value of values) {
+    if (value == null) continue;
+    const text = String(value).trim();
+    if (text) return text;
+  }
+  return null;
+}
+
 /** Prefer an explicit entry/open timestamp; otherwise derive it from the 12h time stop. */
 export function resolveEntryTime(raw: Record<string, unknown>): { entryTime: string | null; timeStopUtc: string | null } {
   const timeStopUtc = isoTime(raw.time_stop_utc ?? raw.timeStopUtc ?? raw.time_stop);
@@ -79,6 +88,8 @@ export function normalizeOpen(raw: unknown): OpenPosition[] {
       breakevenActive: p.breakeven_active === true,
       entryFeesAllocatedXrp: num((p.fees as { entry_fees_allocated_xrp?: unknown } | undefined)?.entry_fees_allocated_xrp ?? p.entry_fees_paid_xrp),
       partialTakeProfitTaken: partialTakeProfitTaken(p),
+      positionId: optionalText(p.position_id, p.positionId, p.id),
+      entryTx: optionalText(p.entry_tx, p.entryTx, p.buy_tx, p.buyTx, p.open_tx, p.openTx, p.tx, p.hash),
     });
   }
   return out.filter((p) => p.issuer && p.entryPriceXrp > 0);

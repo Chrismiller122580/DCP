@@ -148,6 +148,61 @@ describe('member shadow scanner isolation', () => {
     assert.deepEqual(after, before);
     assert.equal((await loadPublicKey()).address, ownerKey.address);
     assert.equal((await getTrading('positions', []))[0].token, 'OWNERPOS');
+    assert.equal(positions[0].peakPriceXrp, undefined);
+    assert.equal((await getTrading('desk-shadow-state', null)).peaks, undefined);
+  });
+
+  it('does not inherit owner desk peaks or keep a member peaks map', async () => {
+    await setTrading('desk-shadow-state', {
+      peaks: { XAH: { peakPriceXrp: 0.040225, peakExitValueXrp: 450.14 } },
+      closed: [],
+    });
+    await saveMemberAutoConfig(MEMBER_ID, {
+      ...defaultMemberAutoConfig(),
+      enabled: true,
+      mode: 'shadow',
+      regularKey: OTHER_WALLET,
+      regularKeyVerifiedAt: new Date().toISOString(),
+    });
+    await setTrading(memberPositionsKey(MEMBER_ID), [{
+      token: 'XAH',
+      currency: 'XAH',
+      issuer: OTHER_WALLET,
+      qty: 11013,
+      qtyIou: '11013',
+      costBasisXrp: 250,
+      entryPriceXrp: 0.0227,
+      entryTime: '2026-12-24T16:00:00.000Z',
+      shadow: true,
+      hash: null,
+    }]);
+
+    const before = await ownerSnapshot();
+    await runMemberShadowScan({
+      scanUniverse: async () => ({ rows: [], notes: [] }),
+      loadMarket: async () => {
+        throw new Error('member scanner should not quote owner peaks');
+      },
+      loadWallet: async () => ({
+        funded: true,
+        regularKey: OTHER_WALLET,
+        balanceXrp: 200,
+        ownerCount: 2,
+        lines: [],
+      }),
+      submitTx: async () => {
+        throw new Error('shadow scan must not submit');
+      },
+    });
+
+    const memberPositions = await getTrading(memberPositionsKey(MEMBER_ID), []);
+    assert.equal(memberPositions.length, 1);
+    assert.equal(memberPositions[0].token, 'XAH');
+    assert.equal(memberPositions[0].peakPriceXrp, undefined);
+    assert.equal(memberPositions[0].entryPriceXrp, 0.0227);
+    const ownerState = await getTrading('desk-shadow-state', null);
+    assert.equal(ownerState.peaks.XAH.peakPriceXrp, 0.040225);
+    assert.deepEqual(await ownerSnapshot(), before);
   });
 
   it('skips members who have not opted in and never touches owner keys', async () => {
