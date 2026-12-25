@@ -30,6 +30,8 @@ export default function AutoTradePage() {
   const [busy, setBusy] = useState(false);
   const [minTradeXrp, setMinTradeXrp] = useState('25');
   const [maxTradeXrp, setMaxTradeXrp] = useState('400');
+  const [topupXrp, setTopupXrp] = useState('10');
+  const [topupUuid, setTopupUuid] = useState<string | null>(null);
 
   async function refresh() {
     const res = await fetch('/api/v1/public/auto', { credentials: 'include' });
@@ -86,7 +88,7 @@ export default function AutoTradePage() {
         <h1 className="text-3xl md:text-5xl font-semibold mt-4 leading-tight">Auto trade on your wallet</h1>
         <p className="text-zinc-300 mt-4 text-lg">
           You keep the master key. DCP can only trade after you authorize a RegularKey in Xaman.
-          This phase stays in shadow mode and never submits live member trades.
+          New desks stay in shadow mode until you verify that key and switch to live.
         </p>
 
         {error ? <div className="dcp-error px-4 py-3 text-sm mt-6">{error}</div> : null}
@@ -164,10 +166,52 @@ export default function AutoTradePage() {
               >
                 {view.config.enabled ? 'Turn auto trade off' : 'Turn auto trade on'}
               </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={busy || !view.config.regularKeyVerifiedAt}
+                onClick={() => post('/api/v1/public/auto', { mode: view.config.mode === 'live' ? 'shadow' : 'live' })}
+              >
+                {view.config.mode === 'live' ? 'Switch to shadow' : 'Switch to live'}
+              </button>
+            </div>
+
+            <div className="border-t border-zinc-800 pt-4 space-y-3">
+              <div className="text-sm text-zinc-400">Prepaid fee credit</div>
+              <p className="text-xs text-zinc-500">
+                Auto-trade fee {view.config.feePct}% · prepaid balance {view.config.feeBalanceXrp} XRP.
+                Top-ups are Payment requests you approve in Xaman. The automated signer cannot send payments.
+              </p>
+              <div className="flex flex-wrap gap-2 items-end">
+                <label className="block text-sm text-zinc-400">Top-up XRP
+                  <input className="input w-32 mt-1" value={topupXrp} onChange={(e) => setTopupXrp(e.target.value)} />
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={busy}
+                  onClick={async () => {
+                    const data = await post('/api/v1/public/auto/fees', { xrp: Number(topupXrp) });
+                    if (data?.uuid) setTopupUuid(data.uuid);
+                  }}
+                >
+                  Top up in Xaman
+                </button>
+                {topupUuid ? (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={busy}
+                    onClick={() => post('/api/v1/public/auto/fees', { uuid: topupUuid })}
+                  >
+                    Confirm top-up
+                  </button>
+                ) : null}
+              </div>
             </div>
 
             <p className="text-xs text-zinc-500">
-              Fee model {view.config.feeModel} · prepaid balance {view.config.feeBalanceXrp} XRP · shadow fee {view.config.feePct}%.
+              Fee model {view.config.feeModel} · prepaid balance {view.config.feeBalanceXrp} XRP · fee {view.config.feePct}%.
               Manual Xaman trades stay on the <Link href="/trade" className="text-dcp-teal">trade desk</Link>.
             </p>
           </section>

@@ -171,7 +171,7 @@ export default function TradePage() {
             <p className="text-xs text-zinc-500">Same email and wallet will open the desk you already created.</p>
             <p className="text-sm text-zinc-400">
               Already have a desk?{' '}
-              <Link href="/login" className="text-dcp-teal hover:underline">Sign in</Link>
+              <Link href="/login" className="text-dcp-teal hover:underline">Sign in with Xaman</Link>
             </p>
           </form>
         )}
