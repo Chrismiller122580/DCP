@@ -15,6 +15,7 @@ export function evaluateExit(opts: {
   liveExitValue: number;
   netUnrealized: number;
   now?: Date;
+  volPaceRatio?: number | null;
 }): ExitEval {
   const p = opts.position;
   const now = opts.now ?? new Date();
@@ -23,6 +24,7 @@ export function evaluateExit(opts: {
   const peakPx = Math.max(p.peakPriceXrp || entry, px, entry);
   const gainPct = entry > 0 ? (px / entry - 1) * 100 : 0;
   const peakGainPct = entry > 0 ? (peakPx / entry - 1) * 100 : 0;
+  const netPct = p.costBasisXrp > 0 ? (opts.netUnrealized / p.costBasisXrp) * 100 : 0;
   const triggers: string[] = [];
 
   const sl = p.stopLossPrice ?? (entry > 0 ? entry * (1 - LEVEL5.stopLossPct / 100) : null);
@@ -61,6 +63,24 @@ export function evaluateExit(opts: {
     }
   }
 
+  const volPace = opts.volPaceRatio;
+  if (
+    ageH != null &&
+    ageH >= LEVEL5.momentumExitHours &&
+    netPct <= LEVEL5.momentumExitMaxNetPct + 1e-9 &&
+    volPace != null &&
+    volPace < LEVEL5.momentumExitMaxVolPace
+  ) {
+    triggers.push('momentum_6h_exit');
+  }
+
+  const fullExit = triggers.some((reason) => reason !== 'partial_take_profit_3pct');
+  const partialDue =
+    !fullExit &&
+    !p.partialTakeProfitTaken &&
+    netPct >= LEVEL5.partialTakeProfitNetPct - 1e-9;
+  if (partialDue) triggers.push('partial_take_profit_3pct');
+
   const nearStop =
     !triggers.length &&
     ((sl != null && px > sl && ((px - sl) / sl) * 100 <= LEVEL5.nearStopWarnPct) ||
@@ -83,6 +103,8 @@ export function evaluateExit(opts: {
     exitDue: triggers.length > 0,
     exitTriggers: triggers,
     nearStop,
+    partialExit: partialDue,
+    sellFraction: partialDue ? LEVEL5.partialTakeProfitFraction : 1,
   };
 }
 

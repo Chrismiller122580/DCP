@@ -18,7 +18,7 @@ import {
 } from '@/lib/memberAuto';
 import { memberFeeQuote, debitMemberTradeFee } from '@/lib/memberFees';
 import { loadMemberPublicKey } from '@/lib/signer/memberKey';
-import { issuedAmount, roundXrplIou } from '@/lib/xrplIou';
+import { formatXrplIouValue } from '@/lib/xrplIou';
 import { submitMemberTx } from '@/lib/signer/memberSign';
 import type { MemberTx } from '@/lib/signer/memberRules';
 
@@ -97,7 +97,7 @@ export function buildMemberOfferCreate(opts: {
   tokens: number | string;
 }): MemberTx {
   const drops = String(Math.round(opts.xrp * 1_000_000));
-  const tokenAmount = issuedAmount(opts.currency, opts.issuer, opts.tokens);
+  const tokenAmount = { currency: opts.currency, issuer: opts.issuer, value: formatXrplIouValue(opts.tokens) };
   return {
     TransactionType: 'OfferCreate',
     Account: opts.wallet,
@@ -111,7 +111,7 @@ export function buildMemberTrustSet(opts: { wallet: string; currency: string; is
   return {
     TransactionType: 'TrustSet',
     Account: opts.wallet,
-    LimitAmount: issuedAmount(opts.currency, opts.issuer, '1000000000'),
+    LimitAmount: { currency: opts.currency, issuer: opts.issuer, value: formatXrplIouValue('1000000000') },
     Flags: 131072,
   };
 }
@@ -169,7 +169,7 @@ async function scanOneMember(member: Member, deps: Required<Pick<MemberScanDeps,
     try {
       const market = await deps.loadMarket(planned.currency, planned.issuer);
       const quote = simBuy(size, market);
-      const tokens = roundXrplIou(Math.max(quote.got, 0));
+      const tokens = formatXrplIouValue(Math.max(quote.got, 0));
       const signer = await loadMemberPublicKey(member.id);
       const live = canMemberLiveSubmit(config, wallet.regularKey, signer.address);
       const fee = await memberFeeQuote(member.id, size);

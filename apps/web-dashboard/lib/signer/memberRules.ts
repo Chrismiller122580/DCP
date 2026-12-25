@@ -1,5 +1,5 @@
 import { dropsToXrp } from '@/lib/signer/rules';
-import { issuedAmount, roundXrplIou } from '@/lib/xrplIou';
+import { formatXrplIouValue, normalizeOfferCreateIouAmounts } from '@/lib/xrplIou';
 
 export const MEMBER_ALLOWED_TX = new Set(['OfferCreate', 'TrustSet']);
 export const MEMBER_FORBIDDEN_TX = new Set(['Payment', 'SetRegularKey', 'AccountSet']);
@@ -40,15 +40,20 @@ function roundIouField(amount: unknown): unknown {
   if (!amount || typeof amount !== 'object') return amount;
   const row = amount as { currency?: unknown; issuer?: unknown; value?: unknown };
   if (row.currency == null || row.issuer == null || row.value == null) return amount;
-  return issuedAmount(String(row.currency), String(row.issuer), String(row.value));
+  return {
+    currency: String(row.currency),
+    issuer: String(row.issuer),
+    value: formatXrplIouValue(String(row.value)),
+  };
 }
 
 export function roundMemberOfferCreate(tx: MemberTx): MemberTx {
-  if (tx.TransactionType !== 'OfferCreate' && tx.TransactionType !== 'TrustSet') return tx;
+  if (tx.TransactionType === 'OfferCreate') {
+    return normalizeOfferCreateIouAmounts(tx);
+  }
+  if (tx.TransactionType !== 'TrustSet') return tx;
   return {
     ...tx,
-    TakerGets: roundIouField(tx.TakerGets),
-    TakerPays: roundIouField(tx.TakerPays),
     LimitAmount: roundIouField(tx.LimitAmount),
   };
 }
@@ -97,5 +102,5 @@ export function validateMemberSignedTx(
 }
 
 export function roundedMemberTokenAmount(value: number | string): string {
-  return roundXrplIou(value);
+  return formatXrplIouValue(value);
 }

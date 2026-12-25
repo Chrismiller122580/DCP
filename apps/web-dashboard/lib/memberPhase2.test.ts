@@ -16,7 +16,7 @@ import {
   quoteMemberTradeFee,
   rememberMemberFeeTopup,
 } from './memberFees';
-import { iouSignificantDigits } from './xrplIou';
+import { iouSignificantDigitCount } from './xrplIou';
 import type { ScanRow } from './desk/types';
 import { shouldShowTraderTutorial } from './traderTutorial';
 
@@ -141,7 +141,7 @@ describe('member shadow scanner isolation', () => {
     assert.equal(positions.length, 1);
     assert.equal(positions[0].token, 'FUZZY');
     assert.equal(positions[0].shadow, true);
-    assert.equal(iouSignificantDigits(positions[0].qtyIou) <= 16, true);
+    assert.equal(iouSignificantDigitCount(positions[0].qtyIou) <= 16, true);
     assert.match(String(status.lastDecision), /shadow-entry:FUZZY/);
 
     const after = await ownerSnapshot();
@@ -234,7 +234,7 @@ describe('RegularKey gating for live member submits', () => {
     if (live.ok) {
       assert.equal(live.submitted, true);
       const pays = live.tx.TakerPays as { value: string };
-      assert.equal(iouSignificantDigits(pays.value) <= 16, true);
+      assert.equal(iouSignificantDigitCount(pays.value) <= 16, true);
     }
     assert.equal(submitted, 1);
   });

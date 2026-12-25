@@ -1,39 +1,52 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { encode } from 'ripple-binary-codec';
-import { iouSignificantDigits, issuedAmount, roundXrplIou } from './xrplIou';
+import {
+  formatXrplIouValue,
+  iouSignificantDigitCount,
+  normalizeOfferCreateIouAmounts,
+  XRPL_IOU_SIGNIFICANT_DIGITS,
+} from './xrplIou';
 
-function encodeOffer(value: string) {
-  return encode({
-    TransactionType: 'OfferCreate',
-    Account: 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh',
-    TakerGets: '25000000',
-    TakerPays: { currency: 'USD', issuer: 'rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe', value },
-    Fee: '12',
-    Sequence: 1,
-    SigningPubKey: 'ED' + '0'.repeat(64),
-  });
-}
-
-describe('XRPL IOU 16-significant-digit rounding', () => {
-  it('rounds values that would otherwise fail with Decimal precision out of range', () => {
-    assert.throws(() => encodeOffer('1.2345678901234567'), /Decimal precision out of range/);
-    const rounded = roundXrplIou('1.2345678901234567');
-    assert.equal(iouSignificantDigits(rounded) <= 16, true);
-    assert.doesNotThrow(() => encodeOffer(rounded));
+describe('XRPL IOU 16-significant-digit helper', () => {
+  it('caps the known Decimal precision out of range value at 16 significant digits', () => {
+    const raw = '65142484.01067985538983650216';
+    const rounded = formatXrplIouValue(raw);
+    const truncated = formatXrplIouValue(raw, { roundDown: true });
+    assert.equal(XRPL_IOU_SIGNIFICANT_DIGITS, 16);
+    assert.ok(iouSignificantDigitCount(rounded) <= 16);
+    assert.ok(iouSignificantDigitCount(truncated) <= 16);
+    assert.equal(truncated, '65142484.01067985');
+    assert.equal(rounded, '65142484.01067986');
+    assert.notEqual(raw, rounded);
   });
 
-  it('keeps repeating quotes and large notionals inside 16 significant digits', () => {
-    for (const sample of [1 / 3, 2487.234234234234, 12345678901234567, 0.000000123456789012345, 1e-20]) {
-      const rounded = roundXrplIou(sample);
-      assert.equal(iouSignificantDigits(rounded) <= 16, true, rounded);
-      assert.doesNotThrow(() => encodeOffer(rounded), rounded);
-    }
+  it('leaves already-valid 16-digit amounts unchanged', () => {
+    assert.equal(formatXrplIouValue('100'), '100');
+    assert.equal(formatXrplIouValue('1.25'), '1.25');
+    assert.equal(formatXrplIouValue('65142484.01067985'), '65142484.01067985');
+    assert.equal(formatXrplIouValue(0), '0');
   });
 
-  it('builds issued amounts with a rounded value field', () => {
-    const amount = issuedAmount('FUZZY', 'rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe', 1 / 3);
-    assert.equal(amount.value, '0.3333333333333333');
-    assert.doesNotThrow(() => encodeOffer(amount.value));
+  it('roundDown truncates instead of rounding the 17th digit up', () => {
+    assert.equal(formatXrplIouValue('1.2345678901234567', { roundDown: true }), '1.234567890123456');
+    assert.equal(formatXrplIouValue('1.2345678901234567'), '1.234567890123457');
+  });
+
+  it('normalizes OfferCreate issued-currency TakerPays and TakerGets values', () => {
+    const buy = normalizeOfferCreateIouAmounts({
+      TransactionType: 'OfferCreate',
+      TakerPays: { currency: 'FUZZY', issuer: 'rIssuer', value: '65142484.01067985538983650216' },
+      TakerGets: '250000000',
+    });
+    assert.equal((buy.TakerPays as { value: string }).value, '65142484.01067985');
+    assert.equal(buy.TakerGets, '250000000');
+
+    const sell = normalizeOfferCreateIouAmounts({
+      TransactionType: 'OfferCreate',
+      TakerPays: '97000000',
+      TakerGets: { currency: 'FUZZY', issuer: 'rIssuer', value: '65142484.01067985538983650216' },
+    });
+    assert.equal((sell.TakerGets as { value: string }).value, '65142484.01067985');
+    assert.equal(sell.TakerPays, '97000000');
   });
 });

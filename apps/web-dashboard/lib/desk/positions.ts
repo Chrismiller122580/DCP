@@ -78,6 +78,7 @@ export function normalizeOpen(raw: unknown): OpenPosition[] {
       peakExitValueXrp: p.peak_exit_value_xrp != null ? num(p.peak_exit_value_xrp) : null,
       breakevenActive: p.breakeven_active === true,
       entryFeesAllocatedXrp: num((p.fees as { entry_fees_allocated_xrp?: unknown } | undefined)?.entry_fees_allocated_xrp ?? p.entry_fees_paid_xrp),
+      partialTakeProfitTaken: partialTakeProfitTaken(p),
     });
   }
   return out.filter((p) => p.issuer && p.entryPriceXrp > 0);
@@ -114,6 +115,14 @@ export function normalizeClosed(raw: unknown): ClosedPosition[] {
 function partialRows(raw: unknown): Record<string, unknown>[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter((row) => row && typeof row === 'object') as Record<string, unknown>[];
+}
+
+function partialTakeProfitTaken(p: Record<string, unknown>): boolean {
+  if (p.partial_take_profit_taken === true || p.partialTakeProfitTaken === true || p.partial_tp_taken === true) return true;
+  return partialRows(p.partial_exits ?? p.partialExits).some((row) => {
+    const reason = String(row.exit_reason || row.exitReason || row.reason || row.why || '').toLowerCase();
+    return reason.includes('partial_take_profit');
+  });
 }
 
 export function partialFillsFromPositions(raw: unknown): RealizedFill[] {

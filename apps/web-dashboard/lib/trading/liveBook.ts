@@ -1,5 +1,6 @@
 import { getTrading } from '@/lib/tradingStore';
 import { executableBidAsk, spreadPct } from '@/lib/desk/market';
+import { LEVEL5 } from '@/lib/desk/rules';
 import { loadMarket } from '@/lib/desk/rpc';
 import { decodeCurrency } from '@/lib/currency';
 import { fetchAccountLines } from '@/lib/trustLines';
@@ -69,7 +70,7 @@ export async function quoteUniverse(rules: { min24hMove: number; minVolumePace: 
     const fails: string[] = [];
     if (move == null) fails.push('no 24h move yet');
     else if (move < rules.min24hMove) fails.push(`24h ${move}% under ${rules.min24hMove}%`);
-    else if (move > 20) fails.push(`24h ${move}% over 20%`);
+    else if (move > LEVEL5.entryMoveMaxPct) fails.push(`24h ${move}% over ${LEVEL5.entryMoveMaxPct}%`);
     if (pace == null) fails.push('no volume pace yet');
     else if (pace < rules.minVolumePace) fails.push(`volume ${pace}x under ${rules.minVolumePace}x`);
     if (spread == null) fails.push('no book');
