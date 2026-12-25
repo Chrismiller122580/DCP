@@ -1,6 +1,7 @@
 import { getTrading, setTrading } from '@/lib/tradingStore';
 import { dismissedSkipReason, isDismissedToken, loadDismissedTokens } from './dismissed';
 import { evaluateExit, lockedStops, netUnrealized } from './exits';
+import { applyPeaks, normalizePeaks, peakBelongsToPosition, peakRecordFor, prunePeaks } from './peaks';
 import { submitDeskOffer, submitDeskTrustSet } from './executeLive';
 import {
   drawdownState,
@@ -22,7 +23,7 @@ import { LEVEL5, maxOpenSlots } from './rules';
 import { formatXrplIouValue } from '../xrplIou';
 import { scanUniverse } from './scan';
 import { savedMaxSpreadPct } from '@/lib/trading/spreadCap';
-import type { ClosedPosition, DeskDecision, DeskEvent, OpenPosition, RealizedFill, ScanRow } from './types';
+import type { ClosedPosition, DeskDecision, DeskEvent, OpenPosition, PeakRecord, RealizedFill, ScanRow } from './types';
 import { dispatchDeskEvents } from './webhook';
 
 function iso(d = new Date()) {
@@ -52,18 +53,6 @@ async function walletValue(balance: number, lines: { currency: string; account: 
   return tot;
 }
 
-function applyPeaks(open: OpenPosition[], peaks: Record<string, { peakPriceXrp: number; peakExitValueXrp: number }>) {
-  return open.map((p) => {
-    const key = p.token.toUpperCase();
-    const saved = peaks[key];
-    return {
-      ...p,
-      peakPriceXrp: Math.max(p.peakPriceXrp || p.entryPriceXrp, saved?.peakPriceXrp || 0),
-      peakExitValueXrp: Math.max(p.peakExitValueXrp || p.costBasisXrp, saved?.peakExitValueXrp || 0),
-    };
-  });
-}
-
 export async function runDeskCycle(): Promise<DeskDecision> {
   const now = new Date();
   const mode = await resolveDeskMode();
@@ -84,7 +73,7 @@ export async function runDeskCycle(): Promise<DeskDecision> {
   const maxSpreadPct = savedMaxSpreadPct(buyLimits);
 
   const spendable = spendableXrp(info.balance, info.ownerCount);
-  let open: OpenPosition[] = applyPeaks(normalizeOpen(storedPos), shadowState.peaks || {});
+  let open: OpenPosition[] = normalizeOpen(storedPos);
   const closed: ClosedPosition[] = [
     ...normalizeClosed(storedPos),
     ...normalizeClosed(storedStatus?.closed_positions),
@@ -99,6 +88,8 @@ export async function runDeskCycle(): Promise<DeskDecision> {
   } catch (e) {
     notes.push('ledger sell check failed: ' + String(e).slice(0, 80));
   }
+  const savedPeaks = normalizePeaks(shadowState.peaks);
+  open = applyPeaks(open, savedPeaks, closed, typeof shadowState.updatedAt === 'string' ? shadowState.updatedAt : null);
 
   const trust = trustKeySet(lines);
   const held = heldSet(open, lines);
@@ -139,9 +130,13 @@ export async function runDeskCycle(): Promise<DeskDecision> {
   if (dd.note) notes.push(dd.note);
 
   const exits = [];
-  const nextPeaks: Record<string, { peakPriceXrp: number; peakExitValueXrp: number }> = { ...(shadowState.peaks || {}) };
+  const nextPeaks: Record<string, PeakRecord> = prunePeaks(savedPeaks, open);
   let unrealized = 0;
   for (const p of open) {
+    const key = p.token.toUpperCase();
+    if (nextPeaks[key] && !peakBelongsToPosition(nextPeaks[key], p, closed, typeof shadowState.updatedAt === 'string' ? shadowState.updatedAt : null)) {
+      delete nextPeaks[key];
+    }
     try {
       const market = await loadMarket(p.currency, p.issuer);
       const val = simSell(p.qty, market);
@@ -161,7 +156,7 @@ export async function runDeskCycle(): Promise<DeskDecision> {
         volPaceRatio: paceByToken.get(p.token.toUpperCase()) ?? paceByToken.get(tokenKey(p.currency)) ?? null,
       });
       exits.push(ev);
-      nextPeaks[p.token.toUpperCase()] = { peakPriceXrp: ev.peakPriceXrp, peakExitValueXrp: val };
+      nextPeaks[key] = peakRecordFor(p, ev.peakPriceXrp, val);
       if (ev.exitDue) {
         events.push({ type: 'exit_trigger', at: iso(now), detail: { token: p.token, triggers: ev.exitTriggers, price: px } });
       } else if (ev.nearStop) {
