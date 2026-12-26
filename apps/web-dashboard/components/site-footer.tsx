@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { MERCHANT_LINKS } from '@/lib/traderCopy';
 
 export function SiteFooter() {
   return (
@@ -22,6 +23,10 @@ export function SiteFooter() {
           </Link>
           <Link href="/terms" className="hover:text-dcp-teal transition-colors">
             Terms
+          </Link>
+          <span className="hidden sm:inline text-zinc-700">|</span>
+          <Link href={MERCHANT_LINKS.onboarding.href} className="hover:text-dcp-teal transition-colors">
+            {MERCHANT_LINKS.onboarding.label}
           </Link>
         </div>
         <p className="text-center md:text-right">

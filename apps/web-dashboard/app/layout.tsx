@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import { SITE_METADATA } from "@/lib/traderCopy";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Direct Connect Pay — Crypto Payment Gateway",
-  description: "Accept crypto payments with DCP — XRPL-first merchant dashboard, API, and onboarding for multi-chain payments.",
+  title: SITE_METADATA.title,
+  description: SITE_METADATA.description,
   manifest: "/manifest.json",
   icons: {
     icon: [

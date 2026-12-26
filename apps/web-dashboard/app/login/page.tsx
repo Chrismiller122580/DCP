@@ -235,7 +235,7 @@ export default function LoginPage() {
               {!merchant && (
                 <p>
                   New here?{' '}
-                  <Link href="/join" className="text-dcp-teal hover:underline">Open a desk</Link>
+                  <Link href="/join" className="text-dcp-teal hover:underline">Join with an invite code</Link>
                 </p>
               )}
               <p>
