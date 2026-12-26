@@ -36,6 +36,7 @@ export async function createXamanPayload(opts: {
   submit?: boolean;
   expireMinutes?: number;
   instruction?: string;
+  returnUrl?: { app: string; web: string };
 }): Promise<{ ok: true; payload: XamanPayloadCreated } | { ok: false; error: string }> {
   const res = await fetchImpl('https://xumm.app/api/v1/platform/payload', {
     method: 'POST',
@@ -45,6 +46,7 @@ export async function createXamanPayload(opts: {
       options: {
         submit: opts.submit === true,
         expire: opts.expireMinutes ?? 10,
+        ...(opts.returnUrl ? { return_url: { app: opts.returnUrl.app, web: opts.returnUrl.web } } : {}),
       },
       custom_meta: opts.instruction ? { instruction: opts.instruction } : undefined,
     }),

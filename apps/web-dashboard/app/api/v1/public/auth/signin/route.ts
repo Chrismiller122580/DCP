@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { loadDesk, publicMember, publicService, validWallet } from '@/lib/publicDesk';
 import { getTrading, setTrading } from '@/lib/tradingStore';
 import { createXamanPayload, getXamanPayload } from '@/lib/xaman';
+import { publicRequestOrigin, xamanSigninReturnUrl } from '@/lib/xamanReturnUrl';
 import {
   applyMemberSessionCookie,
   issueMemberSession,
@@ -57,6 +58,8 @@ export async function POST(request: Request) {
     }, { status: 503 });
   }
 
+  const origin = publicRequestOrigin(request);
+  const returnUrl = origin ? xamanSigninReturnUrl(origin) : null;
   const created = await createXamanPayload({
     key: creds.key,
     secret: creds.secret,
@@ -64,6 +67,7 @@ export async function POST(request: Request) {
     submit: false,
     expireMinutes: 5,
     instruction: 'Sign in to your DCP trading desk. This does not move funds.',
+    ...(returnUrl ? { returnUrl } : {}),
   });
   if (!created.ok) {
     return NextResponse.json({ error: created.error }, { status: 502 });
