@@ -64,8 +64,19 @@ export type OpenPosition = {
   breakevenActive: boolean;
   entryFeesAllocatedXrp: number;
   partialTakeProfitTaken?: boolean;
+  positionId?: string | null;
+  entryTx?: string | null;
   exitReason?: string;
   closedAt?: string;
+};
+
+export type PeakRecord = {
+  peakPriceXrp: number;
+  peakExitValueXrp: number;
+  positionId?: string | null;
+  entryTx?: string | null;
+  entryTime?: string | null;
+  entryPriceXrp?: number | null;
 };
 
 export type ClosedPosition = {
