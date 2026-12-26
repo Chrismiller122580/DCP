@@ -5,7 +5,9 @@ import {
   isXamanPayloadUuid,
   loginPathWithSignin,
   loginPathWithoutSignin,
+  pathWithSignin,
   persistPendingXamanSignin,
+  shouldAutoOpenXamanSignin,
   PENDING_XAMAN_SIGNIN_KEY,
   readPendingXamanSignin,
   readSigninUuidFromSearch,
@@ -104,5 +106,15 @@ describe('Xaman SignIn persistence helpers', () => {
     assert.equal(loginPathWithSignin(UUID), '/login?signin=' + UUID);
     assert.equal(loginPathWithoutSignin('/login', '?signin=' + UUID), '/login');
     assert.equal(loginPathWithoutSignin('/login', '?signin=' + UUID + '&merchant=1'), '/login?merchant=1');
+  });
+
+  it('keeps the referral query when persisting SignIn on /join', () => {
+    assert.equal(pathWithSignin('/join/TRADE1', '', UUID), '/join/TRADE1?signin=' + UUID);
+    assert.equal(pathWithSignin('/join', '?ref=TRADE1', UUID), '/join?ref=TRADE1&signin=' + UUID);
+    assert.equal(loginPathWithoutSignin('/join', '?ref=TRADE1&signin=' + UUID), '/join?ref=TRADE1');
+  });
+
+  it('does not auto-open Xaman during SignIn', () => {
+    assert.equal(shouldAutoOpenXamanSignin(), false);
   });
 });

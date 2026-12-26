@@ -10,12 +10,14 @@ import {
   nextXamanSigninPollFailureState,
   XAMAN_SIGNIN_POLL_INTERVAL_MS,
 } from '@/lib/xamanSigninPoll';
+import { XamanSigninWait } from '@/components/xaman-signin-wait';
 import {
   clearPendingXamanSignin,
   loginPathWithSignin,
   loginPathWithoutSignin,
   persistPendingXamanSignin,
   resolvePendingXamanSignin,
+  shouldAutoOpenXamanSignin,
 } from '@/lib/xamanSigninPersist';
 
 function browserSessionStorage(): Storage | null {
@@ -154,7 +156,7 @@ export default function LoginPage() {
       setXamanUrl(nextUrl);
       setQr(nextQr);
       if (nextUuid) syncSigninQuery(nextUuid);
-      if (nextUrl) window.open(nextUrl, '_blank', 'noopener,noreferrer');
+      if (nextUrl && shouldAutoOpenXamanSignin()) window.open(nextUrl, '_blank', 'noopener,noreferrer');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Could not start Xaman sign-in.');
       setLoading(false);
@@ -205,13 +207,7 @@ export default function LoginPage() {
                   <input id="wallet" value={wallet} onChange={(e) => setWallet(e.target.value.trim())} className="input w-full mono text-sm" placeholder="r..." required autoComplete="off" />
                 </div>
                 {error ? <div className="dcp-error px-4 py-3 text-sm">{error}</div> : null}
-                {uuid ? (
-                  <div className="text-sm text-zinc-300 space-y-3">
-                    <p>Approve the SignIn in Xaman. This page waits until that wallet signs.</p>
-                    {qr ? <img src={qr} alt="Xaman sign-in QR" className="mx-auto rounded-lg bg-white p-2" width={180} height={180} /> : null}
-                    {xamanUrl ? <a href={xamanUrl} target="_blank" rel="noreferrer" className="text-dcp-teal hover:underline">Open Xaman again</a> : null}
-                  </div>
-                ) : null}
+                {uuid ? <XamanSigninWait url={xamanUrl} qr={qr} /> : null}
                 <button type="submit" disabled={loading} className="btn btn-primary w-full">
                   {loading ? 'Waiting for Xaman…' : 'Sign in with Xaman'}
                 </button>
@@ -239,7 +235,7 @@ export default function LoginPage() {
               {!merchant && (
                 <p>
                   New here?{' '}
-                  <Link href="/trade" className="text-dcp-teal hover:underline">Open a desk</Link>
+                  <Link href="/join" className="text-dcp-teal hover:underline">Open a desk</Link>
                 </p>
               )}
               <p>

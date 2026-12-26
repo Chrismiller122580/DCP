@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
+import { browserLocalStorage, browserSessionStorage } from '@/lib/browserMemberStorage';
+import { logoutMemberSession, signOutMemberSession } from '@/lib/memberClientSession';
 
 type AutoView = {
   wallet: string;
@@ -83,8 +85,11 @@ export default function AutoTradePage() {
   }
 
   async function signOut() {
-    await fetch('/api/v1/public/auth/logout', { method: 'POST', credentials: 'include' });
-    localStorage.removeItem('dcp-member');
+    await signOutMemberSession({
+      logout: logoutMemberSession,
+      localStorage: browserLocalStorage(),
+      sessionStorage: browserSessionStorage(),
+    });
     router.replace('/login');
   }
 
