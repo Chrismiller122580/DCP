@@ -32,6 +32,7 @@ export default function AutoTradePage() {
   const [maxTradeXrp, setMaxTradeXrp] = useState('400');
   const [topupXrp, setTopupXrp] = useState('10');
   const [topupUuid, setTopupUuid] = useState<string | null>(null);
+  const [xamanSign, setXamanSign] = useState<{ url: string; qr: string | null; label: string } | null>(null);
 
   async function refresh() {
     const res = await fetch('/api/v1/public/auto', { credentials: 'include' });
@@ -50,7 +51,7 @@ export default function AutoTradePage() {
     refresh().catch((err) => setError(err instanceof Error ? err.message : 'Could not load auto trade.'));
   }, []);
 
-  async function post(path: string, body?: object) {
+  async function post(path: string, body?: object, signLabel?: string) {
     setBusy(true);
     setError('');
     setNote('');
@@ -63,7 +64,14 @@ export default function AutoTradePage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Request failed.');
-      if (data.url) window.open(data.url, '_blank', 'noopener,noreferrer');
+      if (typeof data.url === 'string' && data.url) {
+        setXamanSign({
+          url: data.url,
+          qr: typeof data.qr === 'string' && data.qr ? data.qr : null,
+          label: signLabel || 'Approve this request in Xaman',
+        });
+        window.open(data.url, '_blank', 'noopener,noreferrer');
+      }
       await refresh();
       return data;
     } catch (err) {
@@ -93,6 +101,23 @@ export default function AutoTradePage() {
 
         {error ? <div className="dcp-error px-4 py-3 text-sm mt-6">{error}</div> : null}
         {note ? <div className="text-sm text-cyan-200 mt-4">{note}</div> : null}
+
+        {xamanSign ? (
+          <div className="card p-5 mt-6 text-sm text-zinc-300 space-y-3">
+            <div className="flex justify-between gap-3 items-start">
+              <p>{xamanSign.label} If a popup was blocked, use the link or QR code below.</p>
+              <button type="button" className="text-dcp-teal shrink-0" onClick={() => setXamanSign(null)}>
+                Dismiss
+              </button>
+            </div>
+            {xamanSign.qr ? (
+              <img src={xamanSign.qr} alt="Xaman request QR" className="mx-auto rounded-lg bg-white p-2" width={180} height={180} />
+            ) : null}
+            <a href={xamanSign.url} target="_blank" rel="noreferrer" className="text-dcp-teal hover:underline break-all">
+              Open Xaman
+            </a>
+          </div>
+        ) : null}
 
         {view ? (
           <section className="card p-5 mt-8 space-y-5">
@@ -129,13 +154,21 @@ export default function AutoTradePage() {
               <button type="button" className="btn btn-primary" disabled={busy} onClick={() => post('/api/v1/public/auto/signer')}>
                 Provision signer
               </button>
-              <button type="button" className="btn btn-secondary" disabled={busy || !view.signer.provisioned} onClick={() => post('/api/v1/public/auto/regular-key', { action: 'set' })}>
+              <button type="button" className="btn btn-secondary" disabled={busy || !view.signer.provisioned} onClick={() => post('/api/v1/public/auto/regular-key', { action: 'set' }, 'Approve this RegularKey in Xaman.')}>
                 Approve in Xaman
               </button>
-              <button type="button" className="btn btn-secondary" disabled={busy || !view.signer.provisioned} onClick={() => post('/api/v1/public/auto/verify')}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={busy || !view.signer.provisioned}
+                onClick={async () => {
+                  const data = await post('/api/v1/public/auto/verify');
+                  if (data) setXamanSign(null);
+                }}
+              >
                 Verify on ledger
               </button>
-              <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => post('/api/v1/public/auto/revoke')}>
+              <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => post('/api/v1/public/auto/revoke', undefined, 'Approve this RegularKey revoke in Xaman.')}>
                 Revoke RegularKey
               </button>
             </div>
@@ -191,7 +224,7 @@ export default function AutoTradePage() {
                   className="btn btn-secondary"
                   disabled={busy}
                   onClick={async () => {
-                    const data = await post('/api/v1/public/auto/fees', { xrp: Number(topupXrp) });
+                    const data = await post('/api/v1/public/auto/fees', { xrp: Number(topupXrp) }, 'Approve this fee top-up in Xaman.');
                     if (data?.uuid) setTopupUuid(data.uuid);
                   }}
                 >
@@ -202,7 +235,10 @@ export default function AutoTradePage() {
                     type="button"
                     className="btn btn-secondary"
                     disabled={busy}
-                    onClick={() => post('/api/v1/public/auto/fees', { uuid: topupUuid })}
+                    onClick={async () => {
+                      const data = await post('/api/v1/public/auto/fees', { uuid: topupUuid });
+                      if (data && !data.pending) setXamanSign(null);
+                    }}
                   >
                     Confirm top-up
                   </button>

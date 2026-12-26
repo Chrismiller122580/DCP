@@ -6,6 +6,10 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { apiFetch } from '@/lib/api';
 import { saveSession } from '@/lib/auth';
+import {
+  nextXamanSigninPollFailureState,
+  XAMAN_SIGNIN_POLL_INTERVAL_MS,
+} from '@/lib/xamanSigninPoll';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -31,27 +35,51 @@ export default function LoginPage() {
   useEffect(() => {
     if (!uuid) return;
     let cancelled = false;
-    const timer = window.setInterval(async () => {
+    let consecutiveTransientFailures = 0;
+    let timer = 0;
+
+    function stopPolling(message: string) {
+      window.clearInterval(timer);
+      setError(message);
+      setLoading(false);
+      setUuid(null);
+    }
+
+    timer = window.setInterval(async () => {
       try {
         const res = await fetch('/api/v1/public/auth/signin?uuid=' + encodeURIComponent(uuid), {
           credentials: 'include',
         });
         const data = await res.json().catch(() => ({}));
         if (cancelled) return;
-        if (data.pending) return;
-        window.clearInterval(timer);
-        if (!res.ok) {
-          setError(data.error || 'Xaman sign-in failed.');
-          setLoading(false);
-          setUuid(null);
+        if (data.pending) {
+          consecutiveTransientFailures = 0;
           return;
         }
+        if (!res.ok) {
+          const next = nextXamanSigninPollFailureState({
+            consecutiveTransientFailures,
+            status: res.status,
+          });
+          consecutiveTransientFailures = next.consecutiveTransientFailures;
+          if (next.retry) return;
+          stopPolling(data.error || 'Xaman sign-in failed.');
+          return;
+        }
+        window.clearInterval(timer);
         if (data.member) localStorage.setItem('dcp-member', JSON.stringify(data.member));
         router.push('/auto');
       } catch {
-        if (!cancelled) setError('Could not check the Xaman sign-in.');
+        if (cancelled) return;
+        const next = nextXamanSigninPollFailureState({
+          consecutiveTransientFailures,
+          networkError: true,
+        });
+        consecutiveTransientFailures = next.consecutiveTransientFailures;
+        if (next.retry) return;
+        stopPolling('Could not check the Xaman sign-in.');
       }
-    }, 2000);
+    }, XAMAN_SIGNIN_POLL_INTERVAL_MS);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
