@@ -292,6 +292,8 @@ export default function TradePage() {
               <Link href="/login" className="text-dcp-teal hover:underline">Sign in with Xaman</Link>
               {' · '}
               <Link href="/join" className="text-dcp-teal hover:underline">Open an invite</Link>
+              {' · '}
+              <Link href="/auto" className="text-dcp-teal hover:underline">Open auto trade</Link>
             </p>
           </form>
         )}
