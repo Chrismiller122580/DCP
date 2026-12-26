@@ -10,6 +10,29 @@ import {
   nextXamanSigninPollFailureState,
   XAMAN_SIGNIN_POLL_INTERVAL_MS,
 } from '@/lib/xamanSigninPoll';
+import {
+  clearPendingXamanSignin,
+  loginPathWithSignin,
+  loginPathWithoutSignin,
+  persistPendingXamanSignin,
+  resolvePendingXamanSignin,
+} from '@/lib/xamanSigninPersist';
+
+function browserSessionStorage(): Storage | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+function syncSigninQuery(uuid: string | null) {
+  const next = uuid
+    ? loginPathWithSignin(uuid)
+    : loginPathWithoutSignin(window.location.pathname, window.location.search);
+  const current = window.location.pathname + window.location.search;
+  if (current !== next) window.history.replaceState({}, '', next);
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -33,6 +56,20 @@ export default function LoginPage() {
   }, [router]);
 
   useEffect(() => {
+    const pending = resolvePendingXamanSignin({
+      search: window.location.search,
+      storage: browserSessionStorage(),
+    });
+    if (!pending) return;
+    persistPendingXamanSignin(browserSessionStorage(), pending);
+    setUuid(pending.uuid);
+    setXamanUrl(pending.url);
+    setQr(pending.qr);
+    setLoading(true);
+    syncSigninQuery(pending.uuid);
+  }, []);
+
+  useEffect(() => {
     if (!uuid) return;
     let cancelled = false;
     let consecutiveTransientFailures = 0;
@@ -43,6 +80,10 @@ export default function LoginPage() {
       setError(message);
       setLoading(false);
       setUuid(null);
+      setXamanUrl(null);
+      setQr(null);
+      clearPendingXamanSignin(browserSessionStorage());
+      syncSigninQuery(null);
     }
 
     timer = window.setInterval(async () => {
@@ -68,7 +109,8 @@ export default function LoginPage() {
         }
         window.clearInterval(timer);
         if (data.member) localStorage.setItem('dcp-member', JSON.stringify(data.member));
-        router.push('/auto');
+        clearPendingXamanSignin(browserSessionStorage());
+        window.location.assign('/auto');
       } catch {
         if (cancelled) return;
         const next = nextXamanSigninPollFailureState({
@@ -84,7 +126,7 @@ export default function LoginPage() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [uuid, router]);
+  }, [uuid]);
 
   async function openDesk(e: FormEvent) {
     e.preventDefault();
@@ -92,6 +134,9 @@ export default function LoginPage() {
     setError(null);
     setXamanUrl(null);
     setQr(null);
+    setUuid(null);
+    clearPendingXamanSignin(browserSessionStorage());
+    syncSigninQuery(null);
     try {
       const res = await fetch('/api/v1/public/auth/signin', {
         method: 'POST',
@@ -101,10 +146,15 @@ export default function LoginPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not start Xaman sign-in.');
-      setUuid(data.uuid);
-      setXamanUrl(data.url);
-      setQr(data.qr || null);
-      if (data.url) window.open(data.url, '_blank', 'noopener,noreferrer');
+      const nextUuid = typeof data.uuid === 'string' ? data.uuid : '';
+      const nextUrl = typeof data.url === 'string' ? data.url : null;
+      const nextQr = typeof data.qr === 'string' ? data.qr : null;
+      persistPendingXamanSignin(browserSessionStorage(), { uuid: nextUuid, url: nextUrl, qr: nextQr });
+      setUuid(nextUuid || null);
+      setXamanUrl(nextUrl);
+      setQr(nextQr);
+      if (nextUuid) syncSigninQuery(nextUuid);
+      if (nextUrl) window.open(nextUrl, '_blank', 'noopener,noreferrer');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Could not start Xaman sign-in.');
       setLoading(false);
@@ -155,11 +205,11 @@ export default function LoginPage() {
                   <input id="wallet" value={wallet} onChange={(e) => setWallet(e.target.value.trim())} className="input w-full mono text-sm" placeholder="r..." required autoComplete="off" />
                 </div>
                 {error ? <div className="dcp-error px-4 py-3 text-sm">{error}</div> : null}
-                {xamanUrl ? (
+                {uuid ? (
                   <div className="text-sm text-zinc-300 space-y-3">
                     <p>Approve the SignIn in Xaman. This page waits until that wallet signs.</p>
                     {qr ? <img src={qr} alt="Xaman sign-in QR" className="mx-auto rounded-lg bg-white p-2" width={180} height={180} /> : null}
-                    <a href={xamanUrl} target="_blank" rel="noreferrer" className="text-dcp-teal hover:underline">Open Xaman again</a>
+                    {xamanUrl ? <a href={xamanUrl} target="_blank" rel="noreferrer" className="text-dcp-teal hover:underline">Open Xaman again</a> : null}
                   </div>
                 ) : null}
                 <button type="submit" disabled={loading} className="btn btn-primary w-full">

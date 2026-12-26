@@ -141,9 +141,11 @@ describe('Xaman SignIn session auth', () => {
   });
 
   it('issues an HttpOnly session only after Xaman reports the matching wallet', async () => {
-    setXamanFetchForTests(async (input) => {
+    let createdPayload: any = null;
+    setXamanFetchForTests(async (input, init) => {
       const url = String(input);
       if (url.endsWith('/payload')) {
+        createdPayload = JSON.parse(String(init?.body || '{}'));
         return jsonResponse({
           uuid,
           next: { always: 'https://xumm.app/sign/' + uuid },
@@ -164,6 +166,10 @@ describe('Xaman SignIn session auth', () => {
     assert.equal(started.status, 200);
     const startBody = await started.json();
     assert.equal(startBody.uuid, uuid);
+    assert.deepEqual(createdPayload?.options?.return_url, {
+      app: 'http://localhost/login?signin={id}',
+      web: 'http://localhost/login?signin={id}',
+    });
 
     const verified = await signinGet(req('/api/v1/public/auth/signin?uuid=' + uuid));
     assert.equal(verified.status, 200);

@@ -1,6 +1,6 @@
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { getXamanPayload, setXamanFetchForTests } from './xaman';
+import { createXamanPayload, getXamanPayload, setXamanFetchForTests } from './xaman';
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -55,5 +55,53 @@ describe('getXamanPayload error reporting', () => {
     if (!result.ok) return;
     assert.equal(result.status.signed, true);
     assert.equal(result.status.account, 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh');
+  });
+});
+
+describe('createXamanPayload return_url', () => {
+  afterEach(() => {
+    setXamanFetchForTests(null);
+  });
+
+  it('sends identical app and web return URLs with the {id} placeholder', async () => {
+    let posted: any = null;
+    setXamanFetchForTests(async (_input, init) => {
+      posted = JSON.parse(String(init?.body || '{}'));
+      return jsonResponse({
+        uuid: '11111111-2222-3333-4444-555555555555',
+        next: { always: 'https://xumm.app/sign/11111111-2222-3333-4444-555555555555' },
+      });
+    });
+    const created = await createXamanPayload({
+      key: 'k',
+      secret: 's',
+      txjson: { TransactionType: 'SignIn' },
+      returnUrl: {
+        app: 'https://dcp-web-dashboard.vercel.app/login?signin={id}',
+        web: 'https://dcp-web-dashboard.vercel.app/login?signin={id}',
+      },
+    });
+    assert.equal(created.ok, true);
+    assert.deepEqual(posted.options.return_url, {
+      app: 'https://dcp-web-dashboard.vercel.app/login?signin={id}',
+      web: 'https://dcp-web-dashboard.vercel.app/login?signin={id}',
+    });
+  });
+
+  it('omits return_url when the caller does not provide one', async () => {
+    let posted: any = null;
+    setXamanFetchForTests(async (_input, init) => {
+      posted = JSON.parse(String(init?.body || '{}'));
+      return jsonResponse({
+        uuid: '11111111-2222-3333-4444-555555555555',
+        next: { always: 'https://xumm.app/sign/11111111-2222-3333-4444-555555555555' },
+      });
+    });
+    await createXamanPayload({
+      key: 'k',
+      secret: 's',
+      txjson: { TransactionType: 'SetRegularKey' },
+    });
+    assert.equal(posted.options.return_url, undefined);
   });
 });
