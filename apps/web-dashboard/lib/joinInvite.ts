@@ -1,11 +1,7 @@
 const JOIN_CODE_RE = /^[A-Z0-9]{4,12}$/;
 
 export function normalizeJoinCode(raw: string | null | undefined): string {
-  const code = String(raw || '')
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '')
-    .slice(0, 12);
+  const code = String(raw || '').trim().toUpperCase();
   return JOIN_CODE_RE.test(code) ? code : '';
 }
 

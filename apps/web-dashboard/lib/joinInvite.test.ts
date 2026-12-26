@@ -10,7 +10,7 @@ import {
 describe('join invite paths', () => {
   it('normalizes referral codes and rejects junk', () => {
     assert.equal(normalizeJoinCode(' ab12cd '), 'AB12CD');
-    assert.equal(normalizeJoinCode('trade-1'), 'TRADE1');
+    assert.equal(normalizeJoinCode('trade-1'), '');
     assert.equal(normalizeJoinCode('no'), '');
     assert.equal(normalizeJoinCode('javascript:alert(1)'), '');
   });

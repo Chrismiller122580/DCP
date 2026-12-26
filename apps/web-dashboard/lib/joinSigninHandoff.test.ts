@@ -111,7 +111,7 @@ describe('join API does not mint dcp_member_session', () => {
     assert.equal(res.status, 200);
     const cookie = res.headers.get('set-cookie');
     assert.equal(joinResponseSetsMemberSession(cookie), false);
-    assert.equal(cookie && cookie.includes(MEMBER_SESSION_COOKIE), false);
+    assert.equal(Boolean(cookie && cookie.includes(MEMBER_SESSION_COOKIE)), false);
     const body = await res.json();
     assert.equal(body.member.referredBy, 'ADMIN1');
   });
