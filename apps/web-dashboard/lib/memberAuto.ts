@@ -1,6 +1,7 @@
 import { getTrading, setTrading } from '@/lib/tradingStore';
 import { safeMemberId } from '@/lib/ids';
 import { MIN_TRADE_XRP, MAX_TRADE_XRP } from '@/lib/signer/rules';
+import { configuredMemberFeePct, resolveMemberFeePct } from '@/lib/memberFeeRate';
 
 export type MemberAutoMode = 'shadow' | 'live';
 
@@ -79,7 +80,7 @@ export function defaultMemberAutoConfig(now = new Date().toISOString()): MemberA
     regularKeyVerifiedAt: null,
     feeModel: 'prepaid',
     feeBalanceXrp: 0,
-    feePct: 0,
+    feePct: configuredMemberFeePct(),
     updatedAt: now,
   };
 }
@@ -123,7 +124,7 @@ export function normalizeMemberAutoConfig(raw: unknown): MemberAutoConfig {
     regularKeyVerifiedAt: verified ? String(row.regularKeyVerifiedAt) : null,
     feeModel: 'prepaid',
     feeBalanceXrp: Number.isFinite(Number(row.feeBalanceXrp)) ? Math.max(0, Number(row.feeBalanceXrp)) : 0,
-    feePct: 0,
+    feePct: resolveMemberFeePct(row.feePct),
     updatedAt: typeof row.updatedAt === 'string' ? row.updatedAt : base.updatedAt,
   };
 }
@@ -152,7 +153,7 @@ export async function peekMemberAutoConfig(memberId: string): Promise<MemberAuto
 }
 
 export async function saveMemberAutoConfig(memberId: string, next: MemberAutoConfig): Promise<MemberAutoConfig> {
-  const saved = normalizeMemberAutoConfig({ ...next, updatedAt: new Date().toISOString(), feePct: 0 });
+  const saved = normalizeMemberAutoConfig({ ...next, updatedAt: new Date().toISOString(), feePct: resolveMemberFeePct(next.feePct) });
   await setTrading(memberConfigKey(memberId), saved);
   const previous = await getTrading(memberStatusKey(memberId), null);
   await setTrading(memberStatusKey(memberId), {

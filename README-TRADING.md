@@ -35,6 +35,13 @@ Required server env:
 - Existing `/api/cron/trade` is unchanged.
 - Level 5 size is pool-tiered: 250 XRP for 25k–60k XRP pools, 300 XRP for 60k–150k, and 400 XRP at 150k+. Stop-loss is 5.5%. Trailing stop arms at +1.25% with a +0.25% floor and 0.9% trail. Partial take-profit sells 50% at +3.0% net, and the final take-profit stays +5%. The 24h move filter is +2.5% to +12.0%. A 6h momentum exit fires when the position is held at least 6h, net P&L is <= -1.5%, and vol pace is < 1.0. Base open slots are 4, or 5 when spendable XRP is over 600. `cooldownAfterStopHours` is 0.
 
+## Member auto-trade cron
+`/api/cron/members` scans opted-in member desks, writes only `member:<id>:positions` and `member:<id>:status`, and applies the same Level 5 exits. Peaks live on each member position (`positionId`, `peakPriceXrp`, `peakExitValueXrp`, `trailingArmed`, `partialTpTaken`) and reset when that position closes.
+
+- Members default to `enabled: false` and `mode: 'shadow'`. Shadow records exit decisions and never submits XRPL transactions.
+- Live member sells require a verified RegularKey and use `OfferCreate` with `Flags: 655360`.
+- `MEMBER_FEE_PCT` sets the prepaid auto-trade fee (clamped 0–5). Unset or invalid values stay `0` so beta remains free. Prepaid top-ups are user-approved Xaman `Payment`s to `desk.feeWallet`.
+
 ## POST /api/v1/trading/execute sell-below-cost
 Arbitrary sells below cost stay blocked (`sellAtLoss: false`). Reasoned exits may pass one of these fields: `exitReason`, `exit_reason`, `reason`, `why`, `exitTriggers`, or `metadata.exitReason`.
 

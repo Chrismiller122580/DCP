@@ -15,8 +15,10 @@ import {
   buildMemberFeeTopupTx,
   creditMemberFeeTopup,
   loadMemberFeeLedger,
+  memberFeeTopupDestination,
   rememberMemberFeeTopup,
 } from '@/lib/memberFees';
+import { resolveMemberFeePct } from '@/lib/memberFeeRate';
 
 function xamanCreds(desk: { xamanKey: string; xamanSecret: string }) {
   const key = desk.xamanKey || process.env.XAMAN_API_KEY || '';
@@ -175,7 +177,7 @@ export async function updateMemberAutoSettings(member: Member, body: Record<stri
 
   if (body.minTradeXrp != null) next.minTradeXrp = Number(body.minTradeXrp);
   if (body.maxTradeXrp != null) next.maxTradeXrp = Number(body.maxTradeXrp);
-  next.feePct = 0;
+  next.feePct = resolveMemberFeePct(config.feePct);
   next.feeModel = 'prepaid';
 
   if (typeof body.enabled === 'boolean') {
@@ -232,9 +234,20 @@ export async function createMemberFeeTopupPayload(member: Member, xrp: number) {
   if (!creds.ready) {
     return { ok: false as const, status: 503, error: 'Xaman signing is not connected yet.', code: 'XAMAN_NOT_CONFIGURED' };
   }
+  let feeWallet: string;
+  try {
+    feeWallet = await memberFeeTopupDestination();
+  } catch (e) {
+    return {
+      ok: false as const,
+      status: 503,
+      error: e instanceof Error ? e.message : 'Prepaid fee wallet is not configured.',
+      code: 'FEE_WALLET_UNCONFIGURED',
+    };
+  }
   let txjson;
   try {
-    txjson = buildMemberFeeTopupTx({ wallet: member.wallet, feeWallet: desk.feeWallet, xrp });
+    txjson = buildMemberFeeTopupTx({ wallet: member.wallet, feeWallet, xrp });
   } catch (e) {
     return { ok: false as const, status: 400, error: e instanceof Error ? e.message : 'Invalid top-up amount.' };
   }
@@ -254,7 +267,7 @@ export async function createMemberFeeTopupPayload(member: Member, xrp: number) {
     qr: created.payload.qr || null,
     uuid: created.payload.uuid,
     xrp: Number(xrp),
-    feeWallet: desk.feeWallet,
+    feeWallet,
     txjson,
   };
 }

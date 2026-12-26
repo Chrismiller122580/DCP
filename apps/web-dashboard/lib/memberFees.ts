@@ -1,9 +1,14 @@
 import { getTrading, setTrading } from '@/lib/tradingStore';
 import { safeMemberId } from '@/lib/ids';
-import { loadDesk } from '@/lib/publicDesk';
+import { loadDesk, validWallet } from '@/lib/publicDesk';
 import { loadMemberAutoConfig, saveMemberAutoConfig } from '@/lib/memberAuto';
+import {
+  DEFAULT_MEMBER_FEE_PCT,
+  configuredMemberFeePct,
+  resolveMemberFeePct,
+} from '@/lib/memberFeeRate';
 
-export const DEFAULT_MEMBER_FEE_PCT = 0;
+export { DEFAULT_MEMBER_FEE_PCT, configuredMemberFeePct, resolveMemberFeePct };
 
 export type MemberFeeEntry = {
   at: string;
@@ -29,7 +34,7 @@ export function memberFeesKey(memberId: string): string {
 export function defaultMemberFeeLedger(): MemberFeeLedger {
   return {
     balanceXrp: 0,
-    feePct: DEFAULT_MEMBER_FEE_PCT,
+    feePct: configuredMemberFeePct(),
     pendingTopup: null,
     entries: [],
   };
@@ -48,7 +53,7 @@ export function normalizeMemberFeeLedger(raw: unknown): MemberFeeLedger {
     : null;
   return {
     balanceXrp: Number.isFinite(Number(row.balanceXrp)) ? Math.max(0, Number(row.balanceXrp)) : 0,
-    feePct: DEFAULT_MEMBER_FEE_PCT,
+    feePct: resolveMemberFeePct(row.feePct),
     pendingTopup: pending && pending.uuid && pending.xrp > 0 ? pending : null,
     entries: Array.isArray(row.entries) ? row.entries.filter((entry) => entry && typeof entry === 'object').slice(0, 100) as MemberFeeEntry[] : [],
   };
@@ -74,8 +79,8 @@ async function saveMemberFeeLedger(memberId: string, ledger: MemberFeeLedger): P
   return saved;
 }
 
-export function quoteMemberTradeFee(tradeXrp: number, feePct = DEFAULT_MEMBER_FEE_PCT): number {
-  const pct = Number.isFinite(feePct) ? Math.max(0, feePct) : DEFAULT_MEMBER_FEE_PCT;
+export function quoteMemberTradeFee(tradeXrp: number, feePct = configuredMemberFeePct()): number {
+  const pct = resolveMemberFeePct(feePct);
   const size = Number(tradeXrp);
   if (!(size > 0) || pct === 0) return 0;
   return Math.round(size * (pct / 100) * 1_000_000) / 1_000_000;
@@ -110,6 +115,14 @@ export async function debitMemberTradeFee(memberId: string, tradeXrp: number, no
   return { ok: true as const, feeXrp, ledger: await saveMemberFeeLedger(memberId, next) };
 }
 
+export function assertMemberFeeWallet(feeWallet: unknown): string {
+  const wallet = String(feeWallet || '').trim();
+  if (!validWallet(wallet)) {
+    throw new Error('Prepaid fee wallet is not configured.');
+  }
+  return wallet;
+}
+
 export function buildMemberFeeTopupTx(opts: {
   wallet: string;
   feeWallet: string;
@@ -125,10 +138,14 @@ export function buildMemberFeeTopupTx(opts: {
   if (!(xrp >= 1) || xrp > 5000) {
     throw new Error('Enter a prepaid top-up from 1 to 5,000 XRP.');
   }
+  if (!validWallet(opts.wallet)) {
+    throw new Error('Member wallet is invalid.');
+  }
+  const feeWallet = assertMemberFeeWallet(opts.feeWallet);
   return {
     TransactionType: 'Payment',
     Account: opts.wallet,
-    Destination: opts.feeWallet,
+    Destination: feeWallet,
     Amount: String(Math.round(xrp * 1_000_000)),
     Memos: [{ Memo: { MemoData: Buffer.from('DCP prepaid auto-trade fee', 'utf8').toString('hex').toUpperCase() } }],
   };
@@ -178,6 +195,15 @@ export async function creditMemberFeeTopup(opts: {
 }
 
 export async function memberFeeTopupDestination() {
+  const saved = await getTrading('public-desk', null);
+  if (saved && typeof saved === 'object') {
+    return assertMemberFeeWallet((saved as { feeWallet?: unknown }).feeWallet);
+  }
   const desk = await loadDesk();
-  return desk.feeWallet;
+  return assertMemberFeeWallet(desk.feeWallet);
+}
+
+export async function setMemberFeePctOverride(memberId: string, feePct: unknown) {
+  const ledger = await loadMemberFeeLedger(memberId);
+  return saveMemberFeeLedger(memberId, { ...ledger, feePct: resolveMemberFeePct(feePct) });
 }

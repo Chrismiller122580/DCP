@@ -96,6 +96,11 @@ export function validateMemberSignedTx(
 
   const amountXrp = memberOfferXrp(tx);
   if (amountXrp == null) return { ok: false, code: 'TRADE_SIZE_UNKNOWN' };
+  const sell = dropsToXrp(tx.TakerPays) != null && !!tx.TakerGets && typeof tx.TakerGets === 'object';
+  if (sell) {
+    if (!(amountXrp > 0)) return { ok: false, code: 'TRADE_SIZE_UNKNOWN' };
+    return { ok: true, amountXrp };
+  }
   if (amountXrp < limits.minTradeXrp) return { ok: false, code: 'TRADE_TOO_SMALL' };
   if (amountXrp > limits.maxTradeXrp) return { ok: false, code: 'TRADE_TOO_LARGE' };
   return { ok: true, amountXrp };
