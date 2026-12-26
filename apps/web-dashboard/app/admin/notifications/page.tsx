@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { AppHeader } from '@/components/app-header';
 import { subscribePhone } from '@/lib/phonePush';
-import { adminSessionToken } from '@/lib/adminSession';
+import { adminFetch } from '@/lib/adminSession';
 
 type Notif = { title: string; body: string; at: string };
 
@@ -11,13 +11,8 @@ export default function NotificationsPage() {
   const [items, setItems] = useState<Notif[]>([]);
   const [note, setNote] = useState('');
 
-  function token() {
-    return adminSessionToken();
-  }
-
   function load() {
-    const headers = { authorization: 'Bearer ' + token() };
-    fetch('/api/v1/notifications', { headers })
+    adminFetch('/api/v1/notifications')
       .then((r) => r.ok ? r.json() : [])
       .then((rows) => setItems(Array.isArray(rows) ? rows : []))
       .catch(() => setItems([]));
@@ -30,7 +25,7 @@ export default function NotificationsPage() {
   }, []);
 
   async function clear() {
-    await fetch('/api/v1/notifications', { method: 'DELETE', headers: { authorization: 'Bearer ' + token() } });
+    await adminFetch('/api/v1/notifications', { method: 'DELETE' });
     setItems([]);
   }
 

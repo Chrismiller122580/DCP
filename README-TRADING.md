@@ -6,9 +6,9 @@ POST `/api/admin/auth/login`
 { "email": "<ADMIN_EMAIL>", "password": "<ADMIN_PASSWORD>" }
 ```
 
-The server returns an HMAC-signed session token. Send it as `Authorization: Bearer <session>` on trading and admin endpoints.
+The server sets an HMAC-signed session in an `HttpOnly`, `SameSite=Lax` cookie (`dcp_admin_session`; `Secure` in production). Browser admin pages send that cookie automatically. POST `/api/v1/admin/logout` clears it. GET `/api/v1/admin/session` returns 401 when the cookie is missing or expired.
 
-Automated desk clients authenticate with the `x-admin-key` header matching the server-side `ADMIN_API_KEY`. Do not put `ADMIN_API_KEY` in `NEXT_PUBLIC_*` variables or the browser bundle.
+Automated desk clients authenticate with the `x-admin-key` header matching the server-side `ADMIN_API_KEY`. Do not put `ADMIN_API_KEY` in `NEXT_PUBLIC_*` variables or the browser bundle. Programmatic callers may also send a previously issued session as `Authorization: Bearer <session>`.
 
 Required server env:
 - `ADMIN_API_KEY`
@@ -61,4 +61,4 @@ The bot never sees the seed. DCP signs and submits.
 
 ## Dashboard
 Add <TradingDeskPanel /> to the admin section of the Next.js dashboard.
-Login form posts to `/api/admin/auth/login`.
+Login form posts to `/api/admin/auth/login`. The browser keeps the admin session in the HttpOnly cookie and does not store `adminToken` in `localStorage`.

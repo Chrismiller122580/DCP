@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
+import { NextResponse } from 'next/server';
 
 export type AdminAuthMethod = 'x-admin-key' | 'session';
 
@@ -6,7 +7,9 @@ export type AdminAuthResult =
   | { ok: true; method: AdminAuthMethod }
   | { ok: false; method: null };
 
-const SESSION_TTL_SEC = 12 * 60 * 60;
+export const ADMIN_SESSION_COOKIE = 'dcp_admin_session';
+export const ADMIN_SESSION_TTL_SEC = 12 * 60 * 60;
+const SESSION_TTL_SEC = ADMIN_SESSION_TTL_SEC;
 const SESSION_PREFIX = 'dcp1';
 
 function sha256(value: string): Buffer {
@@ -40,6 +43,54 @@ function queryToken(request: Request): string {
   } catch {
     return '';
   }
+}
+
+function readCookie(request: Request, name: string): string {
+  const header = request.headers.get('cookie') || '';
+  for (const part of header.split(';')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq <= 0) continue;
+    if (trimmed.slice(0, eq) === name) {
+      try {
+        return decodeURIComponent(trimmed.slice(eq + 1));
+      } catch {
+        return trimmed.slice(eq + 1);
+      }
+    }
+  }
+  return '';
+}
+
+export function readAdminSessionCookie(request: Request): string {
+  return readCookie(request, ADMIN_SESSION_COOKIE);
+}
+
+function cookieSecure(): boolean {
+  return process.env.NODE_ENV === 'production' || process.env.VERCEL_ENV === 'production';
+}
+
+export function applyAdminSessionCookie(response: NextResponse, token: string): NextResponse {
+  response.cookies.set(ADMIN_SESSION_COOKIE, token, {
+    httpOnly: true,
+    secure: cookieSecure(),
+    sameSite: 'lax',
+    path: '/',
+    maxAge: ADMIN_SESSION_TTL_SEC,
+  });
+  return response;
+}
+
+export function clearAdminSessionCookie(response: NextResponse): NextResponse {
+  response.cookies.set(ADMIN_SESSION_COOKIE, '', {
+    httpOnly: true,
+    secure: cookieSecure(),
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 0,
+  });
+  return response;
 }
 
 function b64url(input: Buffer | string): string {
@@ -95,6 +146,11 @@ export function authenticateAdmin(request: Request): AdminAuthResult {
   const headerKey = request.headers.get('x-admin-key');
   if (matchesAdminApiKey(headerKey)) {
     return { ok: true, method: 'x-admin-key' };
+  }
+
+  const cookie = readAdminSessionCookie(request);
+  if (cookie && verifyAdminSession(cookie)) {
+    return { ok: true, method: 'session' };
   }
 
   const bearer = bearerToken(request);

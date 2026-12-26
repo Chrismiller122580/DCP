@@ -1,10 +1,9 @@
-import { adminSessionToken } from '@/lib/adminSession';
+import { adminFetch } from '@/lib/adminSession';
 export async function notifySetting(key: string, oldValue: any, newValue: any) {
   try {
-    const token = adminSessionToken();
-    await fetch('/api/v1/trading/prepare', {
+    await adminFetch('/api/v1/trading/prepare', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         type: 'setting_changed',
         key,

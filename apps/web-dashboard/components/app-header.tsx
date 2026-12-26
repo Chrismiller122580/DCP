@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { clearSession, getStoredMerchantName } from '@/lib/auth';
-import { adminSessionToken } from '@/lib/adminSession';
+import { adminFetch, adminLogout } from '@/lib/adminSession';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
@@ -25,8 +25,8 @@ export function AppHeader({ subtitle = 'MERCHANT DASHBOARD', active = 'dashboard
     let stop = false;
     const look = async () => {
       const [reasons, lines] = await Promise.all([
-        fetch('/api/v1/trading/scan-reasons', { headers: { authorization: 'Bearer ' + adminSessionToken() } }).then(r => r.ok ? r.json() : []).catch(() => []),
-        fetch('/api/v1/trading/lines', { headers: { authorization: 'Bearer ' + adminSessionToken() } }).then(r => r.ok ? r.json() : []).catch(() => []),
+        adminFetch('/api/v1/trading/scan-reasons').then(r => r.ok ? r.json() : []).catch(() => []),
+        adminFetch('/api/v1/trading/lines').then(r => r.ok ? r.json() : []).catch(() => []),
       ]);
       if (stop || !Array.isArray(reasons) || !Array.isArray(lines)) return;
       const held = new Set(lines.map((l: any) => String(l.token || '').toUpperCase()));
@@ -57,18 +57,16 @@ export function AppHeader({ subtitle = 'MERCHANT DASHBOARD', active = 'dashboard
   useEffect(() => {
     setMerchantName(getStoredMerchantName());
     if (isAdmin) {
-      fetch('/api/v1/user/preferences', {
-        headers: { 'authorization': 'Bearer ' + adminSessionToken() },
-      })
+      adminFetch('/api/v1/user/preferences')
         .then(r => r.ok ? r.json() : null)
         .then(setProfile)
         .catch(() => {});
     }
   }, [isAdmin]);
 
-  function signOut() {
+  async function signOut() {
     clearSession();
-    if (isAdmin && typeof window !== 'undefined') localStorage.removeItem('adminToken');
+    if (isAdmin) await adminLogout();
     router.push(isAdmin ? '/admin/login' : '/login');
   }
 

@@ -2,12 +2,16 @@
 
 import React, { useEffect, useState } from 'react';
 import { AppHeader } from '@/components/app-header';
-import { apiFetch } from '@/lib/api';
 import { TradingDeskPanel } from '@/components/TradingDeskPanel';
-import { adminSessionToken } from '@/lib/adminSession';
+import { adminFetch } from '@/lib/adminSession';
 
-function adminHeaders() {
-  return { authorization: 'Bearer ' + adminSessionToken() };
+async function adminJson(path: string, init?: RequestInit) {
+  const res = await adminFetch(path, init);
+  if (!res.ok) {
+    const txt = await res.text();
+    throw new Error(`${res.status}: ${txt}`);
+  }
+  return res.json();
 }
 
 interface Merchant {
@@ -50,8 +54,8 @@ export default function AdminPortalPage() {
     setError(null);
     try {
       const [m, d] = await Promise.all([
-        apiFetch('/v1/admin/merchants', { headers: adminHeaders() }),
-        apiFetch('/v1/admin/webhook-deliveries?limit=30', { headers: adminHeaders() }),
+        adminJson('/api/v1/admin/merchants'),
+        adminJson('/api/v1/admin/webhook-deliveries?limit=30'),
       ]);
       setMerchants(m);
       setDeliveries(d);
@@ -70,9 +74,9 @@ export default function AdminPortalPage() {
     e.preventDefault();
     setError(null);
     try {
-      const created = await apiFetch('/v1/admin/merchants', {
+      const created = await adminJson('/api/v1/admin/merchants', {
         method: 'POST',
-        headers: adminHeaders(),
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: form.name,
           email: form.email,
@@ -92,9 +96,9 @@ export default function AdminPortalPage() {
     if (!editId) return;
     setError(null);
     try {
-      await apiFetch(`/v1/admin/merchants/${editId}`, {
+      await adminJson(`/api/v1/admin/merchants/${editId}`, {
         method: 'PATCH',
-        headers: adminHeaders(),
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(editForm),
       });
       setEditId(null);
@@ -108,9 +112,8 @@ export default function AdminPortalPage() {
     if (!confirm('Rotate API key? Old key stops working immediately.')) return;
     setError(null);
     try {
-      const result = await apiFetch(`/v1/admin/merchants/${id}/rotate-key`, {
+      const result = await adminJson(`/api/v1/admin/merchants/${id}/rotate-key`, {
         method: 'POST',
-        headers: adminHeaders(),
       });
       setNewKey(result.apiKey);
       await load();

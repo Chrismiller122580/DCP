@@ -1,4 +1,4 @@
-import { adminSessionToken } from '@/lib/adminSession';
+import { adminFetch } from '@/lib/adminSession';
 export function pushKeyBytes(key: string) {
   const pad = '='.repeat((4 - (key.length % 4)) % 4);
   const b64 = (key + pad).replace(/-/g, '+').replace(/_/g, '/');
@@ -22,10 +22,9 @@ export async function subscribePhone(): Promise<{ ok: true; endpoint: string } |
     userVisibleOnly: true,
     applicationServerKey: pushKeyBytes(keyBody.publicKey),
   });
-  const token = adminSessionToken();
-  const saved = await fetch('/api/v1/notifications/subscribe', {
+  const saved = await adminFetch('/api/v1/notifications/subscribe', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(sub),
   });
   if (!saved.ok) return { ok: false, reason: 'The phone could not be registered.' };

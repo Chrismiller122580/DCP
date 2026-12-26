@@ -2,7 +2,7 @@
 
 import { notifySetting } from '@/lib/notifySetting';
 import { sendPlayback } from '@/lib/playback';
-import { adminSessionToken } from '@/lib/adminSession';
+import { adminFetch } from '@/lib/adminSession';
 
 import { useEffect, useState } from 'react';
 import { AppHeader } from '@/components/app-header';
@@ -19,17 +19,15 @@ export default function AdminSettingsPage() {
   const [prices, setPrices] = useState<Record<string, any>>({});
   const [searching, setSearching] = useState(false);
 
-  const token = () => (adminSessionToken());
-
   useEffect(() => {
-    fetch('/api/v1/admin/connections', { headers: { authorization: 'Bearer ' + token() } })
+    adminFetch('/api/v1/admin/connections')
       .then(r => r.ok ? r.json() : null)
       .then(d => { if (d?.connections) setConnections(d.connections); })
       .catch(() => {});
   }, []);
 
   useEffect(() => {
-    fetch('/api/v1/user/preferences', { headers: { authorization: 'Bearer ' + token() } })
+    adminFetch('/api/v1/user/preferences')
       .then(async r => {
         if (!r.ok) throw new Error('Failed to load (' + r.status + ')');
         return r.json();
@@ -52,7 +50,7 @@ export default function AdminSettingsPage() {
     setSearching(true);
     setMsg('');
     try {
-      const res = await fetch('/api/v1/trading/universe', { headers: { authorization: 'Bearer ' + token() } });
+      const res = await adminFetch('/api/v1/trading/universe');
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Search failed');
       applyCatalog(data);
@@ -69,9 +67,9 @@ export default function AdminSettingsPage() {
   async function saveNames(next: string[]) {
     setSaving(true);
     try {
-      const res = await fetch('/api/v1/trading/universe', {
+      const res = await adminFetch('/api/v1/trading/universe', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tokens: next }),
       });
       const data = await res.json();
@@ -93,7 +91,7 @@ export default function AdminSettingsPage() {
   useEffect(() => {
     let stop = false;
     const load = () => {
-      fetch('/api/v1/trading/prices', { headers: { authorization: 'Bearer ' + token() } })
+      adminFetch('/api/v1/trading/prices')
         .then(r => r.ok ? r.json() : null)
         .then(d => {
           if (stop || !d?.rows) return;
@@ -130,16 +128,16 @@ export default function AdminSettingsPage() {
     setSaving(true);
     setMsg('');
     try {
-      const res = await fetch('/api/v1/user/preferences', {
+      const res = await adminFetch('/api/v1/user/preferences', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(partial),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Save failed');
-      const told = await fetch('/api/v1/trading/agreement', {
+      const told = await adminFetch('/api/v1/trading/agreement', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'tell',
           mode: 'auto',
@@ -158,9 +156,9 @@ export default function AdminSettingsPage() {
       setPrefs(data);
       sendPlayback({ ...partial, cooldownHours: partial.cooldownHours, rules: { min24hMove: partial.min24hMove, minVolumePace: partial.minVolumePace, maxSpreadPct: data.maxSpreadPct ?? 2.5 } });
       notifySetting('cooldownHours', prefs?.cooldownHours ?? 0, partial.cooldownHours);
-      await fetch('/api/v1/trading/prepare', {
+      await adminFetch('/api/v1/trading/prepare', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           type: 'command',
           action: 'cooldown_hours',

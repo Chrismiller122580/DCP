@@ -1,11 +1,10 @@
-import { adminSessionToken } from '@/lib/adminSession';
+import { adminFetch } from '@/lib/adminSession';
 export async function sendPlayback(partial: Record<string, any> = {}) {
   try {
-    const token = adminSessionToken();
     // Load current prefs so the snapshot is complete
     let prefs: any = {};
     try {
-      const r = await fetch('/api/v1/user/preferences', { headers: { authorization: 'Bearer ' + token } });
+      const r = await adminFetch('/api/v1/user/preferences');
       if (r.ok) prefs = await r.json();
     } catch {}
     const snapshot = {
@@ -23,9 +22,9 @@ export async function sendPlayback(partial: Record<string, any> = {}) {
       at: new Date().toISOString(),
       ...partial,
     };
-    await fetch('/api/v1/trading/prepare', {
+    await adminFetch('/api/v1/trading/prepare', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(snapshot),
     });
   } catch {}

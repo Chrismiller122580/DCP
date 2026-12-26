@@ -1,6 +1,6 @@
 import { describe, it, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { authenticateAdmin, isAdmin, issueAdminSession, verifyAdminSession } from './auth';
+import { ADMIN_SESSION_COOKIE, authenticateAdmin, isAdmin, issueAdminSession, verifyAdminSession } from './auth';
 
 const ADMIN_KEY = 'test-admin-api-key-value';
 
@@ -48,6 +48,14 @@ describe('admin auth', () => {
     const expired = issueAdminSession('admin@example.com', Math.floor(Date.now() / 1000) - 13 * 60 * 60);
     assert.equal(verifyAdminSession(expired), null);
     assert.equal(isAdmin(req('/api/v1/trading/prepare', { authorization: 'Bearer ' + expired })), false);
+  });
+
+  it('accepts a valid signed session cookie', () => {
+    const token = issueAdminSession('admin@example.com');
+    const request = req('/api/v1/admin/connections', { cookie: ADMIN_SESSION_COOKIE + '=' + token });
+    const result = authenticateAdmin(request);
+    assert.equal(result.ok, true);
+    assert.equal(result.method, 'session');
   });
 
   it('does not accept NEXT_PUBLIC_ADMIN_API_KEY', () => {
