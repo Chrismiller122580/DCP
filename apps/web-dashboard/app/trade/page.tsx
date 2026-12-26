@@ -4,15 +4,37 @@ import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
+import { XamanSigninWait } from '@/components/xaman-signin-wait';
+import { browserLocalStorage, browserSessionStorage } from '@/lib/browserMemberStorage';
+import { nextJoinHandoff } from '@/lib/joinSigninHandoff';
+import {
+  fetchMemberSession,
+  logoutMemberSession,
+  memberRequestInit,
+  readLocalMember,
+  resolveTradeMember,
+  signOutMemberSession,
+  writeLocalMember,
+  type LocalMember,
+} from '@/lib/memberClientSession';
 import {
   isTutorialDismissed,
   setTutorialDismissed,
   shouldShowTraderTutorial,
   tutorialMemberKey,
 } from '@/lib/traderTutorial';
+import { finishXamanSigninToAuto, pollXamanSigninOnce, startXamanSignin } from '@/lib/xamanSigninClient';
+import { XAMAN_SIGNIN_POLL_INTERVAL_MS } from '@/lib/xamanSigninPoll';
+import {
+  clearPendingXamanSignin,
+  loginPathWithoutSignin,
+  pathWithSignin,
+  persistPendingXamanSignin,
+  resolvePendingXamanSignin,
+} from '@/lib/xamanSigninPersist';
 
 type Service = { feePct: number; feeWallet: string; adminCode: string; xamanReady: boolean; joinUrl: string };
-type Member = { id?: string; name: string; email: string; wallet: string; code: string; referredBy: string | null; token: string };
+type Member = LocalMember & { name: string; email: string; wallet: string; code: string; referredBy: string | null };
 type Name = { token: string; currency: string; issuer: string };
 type Holding = Name & { balance: string };
 
@@ -42,21 +64,99 @@ export default function TradePage() {
   const [note, setNote] = useState('');
   const [copied, setCopied] = useState(false);
   const [tutorialDismissed, setTutorialDismissedState] = useState(false);
+  const [signinUuid, setSigninUuid] = useState<string | null>(null);
+  const [xamanUrl, setXamanUrl] = useState<string | null>(null);
+  const [qr, setQr] = useState<string | null>(null);
 
   function applyMember(next: Member | null) {
     setMember(next);
     setTutorialDismissedState(next ? isTutorialDismissed(localStorage, tutorialMemberKey(next)) : false);
   }
 
+  function syncSigninQuery(uuid: string | null) {
+    const next = uuid
+      ? pathWithSignin(window.location.pathname, window.location.search, uuid)
+      : loginPathWithoutSignin(window.location.pathname, window.location.search);
+    const current = window.location.pathname + window.location.search;
+    if (current !== next) window.history.replaceState({}, '', next);
+  }
+
   useEffect(() => {
     const ref = new URLSearchParams(window.location.search).get('ref') || '';
     if (ref) setReferredBy(ref.toUpperCase());
-    const saved = localStorage.getItem('dcp-member');
-    if (saved) {
-      try { applyMember(JSON.parse(saved)); } catch { /* ignore */ }
-    }
+    const localMember = readLocalMember(browserLocalStorage());
+    fetchMemberSession()
+      .then((sessionMember) => {
+        const resolved = resolveTradeMember({
+          sessionMember,
+          localMember,
+        });
+        if (resolved.member?.wallet && resolved.member.email && resolved.member.name && resolved.member.code) {
+          applyMember(resolved.member as Member);
+          if (resolved.source === 'session') writeLocalMember(browserLocalStorage(), resolved.member);
+        } else if (localMember?.wallet) {
+          applyMember(localMember as Member);
+        }
+      })
+      .catch(() => {
+        if (localMember?.wallet) applyMember(localMember as Member);
+      });
     fetch('/api/v1/public/service').then((r) => r.json()).then(setService).catch(() => {});
+
+    const pending = resolvePendingXamanSignin({
+      search: window.location.search,
+      storage: browserSessionStorage(),
+    });
+    if (!pending) return;
+    persistPendingXamanSignin(browserSessionStorage(), pending);
+    setSigninUuid(pending.uuid);
+    setXamanUrl(pending.url);
+    setQr(pending.qr);
+    setBusy(true);
+    syncSigninQuery(pending.uuid);
   }, []);
+
+  useEffect(() => {
+    if (!signinUuid) return;
+    let cancelled = false;
+    let consecutiveTransientFailures = 0;
+    let timer = 0;
+
+    function stopPolling(message: string) {
+      window.clearInterval(timer);
+      setError(message);
+      setBusy(false);
+      setSigninUuid(null);
+      setXamanUrl(null);
+      setQr(null);
+      clearPendingXamanSignin(browserSessionStorage());
+      syncSigninQuery(null);
+    }
+
+    timer = window.setInterval(async () => {
+      const result = await pollXamanSigninOnce(signinUuid, consecutiveTransientFailures);
+      if (cancelled) return;
+      if (result.kind === 'pending') {
+        consecutiveTransientFailures = 0;
+        return;
+      }
+      if (result.kind === 'retry') {
+        consecutiveTransientFailures = result.consecutiveTransientFailures;
+        return;
+      }
+      if (result.kind === 'error') {
+        stopPolling(result.message);
+        return;
+      }
+      window.clearInterval(timer);
+      finishXamanSigninToAuto();
+    }, XAMAN_SIGNIN_POLL_INTERVAL_MS);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [signinUuid]);
 
   useEffect(() => {
     if (!member?.wallet) return;
@@ -82,13 +182,23 @@ export default function TradePage() {
         body: JSON.stringify({ name, email, wallet, referredBy }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not open the desk.');
-      localStorage.setItem('dcp-member', JSON.stringify(data.member));
-      applyMember(data.member);
+      const handoff = nextJoinHandoff({
+        ok: res.ok,
+        status: res.status,
+        code: data.code,
+        error: data.error,
+        email,
+        wallet,
+      });
+      if (handoff.action === 'error') throw new Error(handoff.message);
       if (data.service) setService(data.service);
+      const pending = await startXamanSignin(handoff.email, handoff.wallet);
+      setSigninUuid(pending.uuid || null);
+      setXamanUrl(pending.url);
+      setQr(pending.qr);
+      if (pending.uuid) syncSigninQuery(pending.uuid);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not open the desk.');
-    } finally {
       setBusy(false);
     }
   }
@@ -102,10 +212,17 @@ export default function TradePage() {
     });
   }
 
-  function signOut() {
-    localStorage.removeItem('dcp-member');
+  async function signOut() {
+    await signOutMemberSession({
+      logout: logoutMemberSession,
+      localStorage: browserLocalStorage(),
+      sessionStorage: browserSessionStorage(),
+    });
     applyMember(null);
     setNote('');
+    setSigninUuid(null);
+    setXamanUrl(null);
+    setQr(null);
   }
 
   function hideTutorial() {
@@ -128,7 +245,7 @@ export default function TradePage() {
     try {
       const res = await fetch('/api/v1/public/sign', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + member.token },
+        ...memberRequestInit(member),
         body: JSON.stringify({
           step,
           xrp: Number(spend),
@@ -162,16 +279,19 @@ export default function TradePage() {
         {!member && (
           <form onSubmit={join} className="card p-5 mt-8 space-y-3">
             <h2 className="text-xl font-semibold">Open your desk</h2>
-            <input className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-3" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
-            <input className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-3" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <input className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-3" placeholder="Xaman r-address" value={wallet} onChange={(e) => setWallet(e.target.value.trim())} />
-            <input className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-3" placeholder="Referral code, if you have one" value={referredBy} onChange={(e) => setReferredBy(e.target.value.toUpperCase())} />
+            <input className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-3" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} disabled={!!signinUuid} />
+            <input className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-3" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={!!signinUuid} />
+            <input className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-3" placeholder="Xaman r-address" value={wallet} onChange={(e) => setWallet(e.target.value.trim())} disabled={!!signinUuid} />
+            <input className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-3" placeholder="Referral code, if you have one" value={referredBy} onChange={(e) => setReferredBy(e.target.value.toUpperCase())} disabled={!!signinUuid} />
             {error && <div className="text-red-300 text-sm">{error}</div>}
-            <button className="btn btn-primary w-full py-3" disabled={busy}>{busy ? 'Opening…' : 'Create my desk'}</button>
-            <p className="text-xs text-zinc-500">Same email and wallet will open the desk you already created.</p>
+            {signinUuid ? <XamanSigninWait url={xamanUrl} qr={qr} /> : null}
+            <button className="btn btn-primary w-full py-3" disabled={busy}>{busy ? 'Waiting for Xaman…' : 'Create desk and sign in'}</button>
+            <p className="text-xs text-zinc-500">Create the desk, then approve Xaman SignIn. The same email and wallet reopen an existing desk after that proof.</p>
             <p className="text-sm text-zinc-400">
               Already have a desk?{' '}
               <Link href="/login" className="text-dcp-teal hover:underline">Sign in with Xaman</Link>
+              {' · '}
+              <Link href="/join" className="text-dcp-teal hover:underline">Open an invite</Link>
             </p>
           </form>
         )}
@@ -210,7 +330,10 @@ export default function TradePage() {
                 <div className="text-xl font-semibold">{member.name}</div>
                 <div className="text-sm text-zinc-400 break-all">{member.wallet}</div>
               </div>
-              <button type="button" onClick={signOut} className="text-sm text-dcp-teal">Sign out</button>
+              <div className="flex flex-col items-end gap-2">
+                <Link href="/auto" className="text-sm text-dcp-teal hover:underline">Open auto trade</Link>
+                <button type="button" onClick={signOut} className="text-sm text-dcp-teal">Sign out</button>
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-xl bg-zinc-900 p-3">

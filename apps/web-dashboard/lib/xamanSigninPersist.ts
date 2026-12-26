@@ -80,11 +80,23 @@ export function loginPathWithSignin(uuid: string): string {
   return `/login?${XAMAN_SIGNIN_QUERY}=${encodeURIComponent(uuid)}`;
 }
 
+export function pathWithSignin(pathname: string, search: string, uuid: string): string {
+  const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+  params.set(XAMAN_SIGNIN_QUERY, uuid);
+  const next = params.toString();
+  return next ? `${pathname}?${next}` : pathname;
+}
+
 export function loginPathWithoutSignin(pathname: string, search: string): string {
   const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
   params.delete(XAMAN_SIGNIN_QUERY);
   const next = params.toString();
   return next ? `${pathname}?${next}` : pathname;
+}
+
+/** Mobile browsers can open Xaman twice if SignIn auto-calls window.open. */
+export function shouldAutoOpenXamanSignin(): boolean {
+  return false;
 }
 
 export type { StorageLike };

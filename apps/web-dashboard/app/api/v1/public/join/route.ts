@@ -11,7 +11,6 @@ export async function POST(request: Request) {
   const wallet = String(body.wallet || '').trim();
   const referredBy = String(body.referredBy || '').trim().toUpperCase();
   const loggingIn = body.login === true;
-  if (!loggingIn && name.length < 2) return NextResponse.json({ error: 'Enter your name.' }, { status: 400 });
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return NextResponse.json({ error: 'Enter a valid email.' }, { status: 400 });
   if (!validWallet(wallet)) return NextResponse.json({ error: 'Enter the r-address from Xaman.' }, { status: 400 });
 
@@ -36,6 +35,7 @@ export async function POST(request: Request) {
       code: 'SIGNIN_REQUIRED',
     }, { status: 401 });
   }
+  if (name.length < 2) return NextResponse.json({ error: 'Enter your name.' }, { status: 400 });
   if (referredBy && !known.has(referredBy)) {
     return NextResponse.json({ error: 'That referral code is not valid.' }, { status: 400 });
   }
