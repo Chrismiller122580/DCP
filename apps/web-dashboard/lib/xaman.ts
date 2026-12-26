@@ -76,7 +76,12 @@ export async function getXamanPayload(opts: {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    return { ok: false, error: data?.error?.message || 'Could not read the Xaman request.' };
+    const detail = data?.error?.message || data?.error?.reference;
+    const status = `HTTP ${res.status}`;
+    return {
+      ok: false,
+      error: detail ? `${detail} (${status})` : `Could not read the Xaman request. (${status})`,
+    };
   }
   return {
     ok: true,
