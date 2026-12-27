@@ -4,6 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { clearLegacyAdminToken } from '@/lib/adminSession';
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -19,13 +20,14 @@ export default function AdminLoginPage() {
     try {
       const res = await fetch('/api/admin/auth/login', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
       if (!res.ok) throw new Error('Invalid credentials');
       const data = await res.json();
-      if (!data.token) throw new Error('Login did not return a session');
-      localStorage.setItem('adminToken', data.token);
+      if (!data.success) throw new Error('Login did not return a session');
+      clearLegacyAdminToken();
       router.push('/admin');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Login failed');

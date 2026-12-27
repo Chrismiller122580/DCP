@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { AppHeader } from '@/components/app-header';
-import { adminSessionToken } from '@/lib/adminSession';
+import { adminFetch } from '@/lib/adminSession';
 
 type Member = { name: string; email: string; wallet: string; code: string; referredBy: string | null; createdAt: string };
 type OnboardingMember = Member & {
@@ -39,11 +39,11 @@ export default function MembersPage() {
   const [onboardingLoaded, setOnboardingLoaded] = useState(false);
 
   function headers() {
-    return { 'Content-Type': 'application/json', authorization: 'Bearer ' + (adminSessionToken()) };
+    return { 'Content-Type': 'application/json' };
   }
 
   function load() {
-    fetch('/api/v1/public/join', { headers: { authorization: 'Bearer ' + adminSessionToken() } })
+    adminFetch('/api/v1/public/join')
       .then((r) => r.json())
       .then((data) => {
         setView(data);
@@ -51,7 +51,7 @@ export default function MembersPage() {
         setFeeWallet(data.feeWallet || '');
       })
       .catch(() => setNote('Could not load members.'));
-    fetch('/api/v1/admin/members', { headers: { authorization: 'Bearer ' + adminSessionToken() } })
+    adminFetch('/api/v1/admin/members')
       .then(async (r) => {
         const data = await r.json();
         if (!r.ok) throw new Error(data.error || 'Could not load onboarding status.');
@@ -73,7 +73,7 @@ export default function MembersPage() {
 
   async function save(extra: Record<string, unknown> = {}) {
     setNote('');
-    const res = await fetch('/api/v1/public/service', {
+    const res = await adminFetch('/api/v1/public/service', {
       method: 'POST',
       headers: headers(),
       body: JSON.stringify({ feePct: Number(feePct), feeWallet, xamanKey, xamanSecret, ...extra }),
@@ -106,7 +106,7 @@ export default function MembersPage() {
     setBusyId(member.id);
     setMemberNotes((current) => ({ ...current, [member.id]: '' }));
     try {
-      const res = await fetch('/api/v1/admin/members', {
+      const res = await adminFetch('/api/v1/admin/members', {
         method: 'POST',
         headers: headers(),
         body: JSON.stringify({ memberId: member.id, action, ...extra }),

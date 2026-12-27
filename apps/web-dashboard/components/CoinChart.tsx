@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { adminSessionToken } from '@/lib/adminSession';
+import { adminFetch } from '@/lib/adminSession';
 
 type Point = { t: number; c: number };
 const RANGES = ['1h', '6h', '24h'] as const;
@@ -43,10 +43,9 @@ export function CoinChart({
     let gone = false;
     setLoading(true);
     setError('');
-    const auth = adminSessionToken();
     const q = new URLSearchParams({ symbol: token, range });
     if (issuer) q.set('issuer', issuer);
-    fetch('/api/v1/trading/chart?' + q.toString(), { headers: { authorization: 'Bearer ' + auth } })
+    adminFetch('/api/v1/trading/chart?' + q.toString())
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'The chart did not load.');

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { AppHeader } from '@/components/app-header';
-import { adminSessionToken } from '@/lib/adminSession';
+import { adminFetch } from '@/lib/adminSession';
 
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<any[]>([]);
@@ -10,8 +10,7 @@ export default function AdminUsersPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const token = adminSessionToken();
-    fetch('/api/v1/admin/users', { headers: { authorization: 'Bearer ' + token } })
+    adminFetch('/api/v1/admin/users')
       .then(async r => {
         if (!r.ok) throw new Error('Failed to load (' + r.status + ')');
         return r.json();

@@ -2,11 +2,21 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import {
   adminLoginConfigured,
+  applyAdminSessionCookie,
   hashAdminPassword,
   issueAdminSession,
   safeEqual,
   verifyEnvAdminCredentials,
 } from '@/lib/desk/auth';
+
+function sessionResponse(email: string) {
+  try {
+    const token = issueAdminSession(email);
+    return applyAdminSessionCookie(NextResponse.json({ success: true }), token);
+  } catch {
+    return NextResponse.json({ error: 'Admin session secret is not configured' }, { status: 503 });
+  }
+}
 
 export async function POST(request: Request) {
   try {
@@ -26,19 +36,11 @@ export async function POST(request: Request) {
 
     const stored = user?.passwordHash || '';
     if (user && stored && stored !== 'temp' && safeEqual(stored, hashAdminPassword(password))) {
-      try {
-        return NextResponse.json({ success: true, token: issueAdminSession(user.email) });
-      } catch {
-        return NextResponse.json({ error: 'Admin session secret is not configured' }, { status: 503 });
-      }
+      return sessionResponse(user.email);
     }
 
     if (verifyEnvAdminCredentials(email, password)) {
-      try {
-        return NextResponse.json({ success: true, token: issueAdminSession(email) });
-      } catch {
-        return NextResponse.json({ error: 'Admin session secret is not configured' }, { status: 503 });
-      }
+      return sessionResponse(email);
     }
 
     if (!adminLoginConfigured() && !(user && stored && stored !== 'temp')) {

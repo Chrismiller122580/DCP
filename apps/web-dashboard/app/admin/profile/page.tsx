@@ -2,7 +2,7 @@
 
 import { notifySetting } from '@/lib/notifySetting';
 import { sendPlayback } from '@/lib/playback';
-import { adminSessionToken } from '@/lib/adminSession';
+import { adminFetch } from '@/lib/adminSession';
 
 import { useEffect, useState } from 'react';
 import { AppHeader } from '@/components/app-header';
@@ -20,10 +20,8 @@ export default function AdminProfilePage() {
   const [keyErr, setKeyErr] = useState('');
   const [generating, setGenerating] = useState(false);
 
-  const token = () => (adminSessionToken());
-
   useEffect(() => {
-    fetch('/api/v1/trading/signer/setup', { headers: { authorization: 'Bearer ' + token() } })
+    adminFetch('/api/v1/trading/signer/setup')
       .then(r => r.ok ? r.json() : null)
       .then(d => { if (d?.address) setKeyAddress(d.address); })
       .catch(() => {});
@@ -39,9 +37,9 @@ export default function AdminProfilePage() {
     }
     setSaving(true);
     try {
-      const res = await fetch('/api/v1/user/password', {
+      const res = await adminFetch('/api/v1/user/password', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ currentPassword, newPassword }),
       });
       const data = await res.json();
@@ -63,9 +61,9 @@ export default function AdminProfilePage() {
     setKeyMsg('');
     setKeyErr('');
     try {
-      const res = await fetch('/api/v1/trading/signer/setup', {
+      const res = await adminFetch('/api/v1/trading/signer/setup', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token() },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ confirm: 'GENERATE_TRADING_KEY' }),
       });
       const data = await res.json();
@@ -100,9 +98,9 @@ export default function AdminProfilePage() {
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={async () => {
               setKeyMsg(''); setKeyErr('');
-              const res = await fetch('/api/v1/trading/signer/setup', {
+              const res = await adminFetch('/api/v1/trading/signer/setup', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', authorization: 'Bearer ' + token() },
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ action: 'authorize' }),
               });
               const data = await res.json();
