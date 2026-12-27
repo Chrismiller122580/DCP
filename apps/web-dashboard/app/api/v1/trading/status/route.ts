@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getTrading, setTrading } from '@/lib/tradingStore';
 import { isAdmin } from '@/lib/desk/auth';
+import { enrichTradingStatus } from '@/lib/tradingStatus';
 
 const FALLBACK = {
   autoTrade: true,
@@ -19,7 +20,7 @@ const FALLBACK = {
 export async function GET(request: Request) {
   if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const status = await getTrading('status', FALLBACK);
-  return NextResponse.json(status);
+  return NextResponse.json(await enrichTradingStatus(status as Record<string, unknown>));
 }
 
 export async function POST(request: Request) {

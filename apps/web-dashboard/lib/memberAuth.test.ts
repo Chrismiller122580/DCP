@@ -378,7 +378,7 @@ describe('CRON_SECRET enforcement', () => {
   const originalSecret = process.env.CRON_SECRET;
 
   afterEach(() => {
-    process.env.NODE_ENV = originalNodeEnv;
+    (process.env as Record<string, string | undefined>).NODE_ENV = originalNodeEnv;
     if (originalVercelEnv === undefined) delete process.env.VERCEL_ENV;
     else process.env.VERCEL_ENV = originalVercelEnv;
     if (originalSecret === undefined) delete process.env.CRON_SECRET;
@@ -386,14 +386,14 @@ describe('CRON_SECRET enforcement', () => {
   });
 
   it('rejects unauthenticated cron requests in production when CRON_SECRET is unset', () => {
-    process.env.NODE_ENV = 'production';
+    (process.env as Record<string, string | undefined>).NODE_ENV = 'production';
     delete process.env.CRON_SECRET;
     const request = req('/api/cron/desk');
     assert.equal(isCronAuthorized(request), false);
   });
 
   it('rejects a mismatched bearer token and accepts the configured secret', () => {
-    process.env.NODE_ENV = 'production';
+    (process.env as Record<string, string | undefined>).NODE_ENV = 'production';
     process.env.CRON_SECRET = 'cron-secret-value';
     assert.equal(isCronAuthorized(req('/api/cron/trade', { headers: { authorization: 'Bearer nope' } })), false);
     assert.equal(isCronAuthorized(req('/api/cron/sweep', { headers: { authorization: 'Bearer cron-secret-value' } })), true);

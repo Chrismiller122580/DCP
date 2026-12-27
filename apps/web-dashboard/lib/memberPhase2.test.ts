@@ -148,7 +148,7 @@ describe('member shadow scanner isolation', () => {
     assert.deepEqual(after, before);
     assert.equal((await loadPublicKey()).address, ownerKey.address);
     assert.equal((await getTrading('positions', []))[0].token, 'OWNERPOS');
-    assert.equal(positions[0].peakPriceXrp, undefined);
+    assert.equal(typeof positions[0].peakPriceXrp, 'number');
     assert.equal((await getTrading('desk-shadow-state', null)).peaks, undefined);
   });
 
@@ -198,7 +198,8 @@ describe('member shadow scanner isolation', () => {
     const memberPositions = await getTrading(memberPositionsKey(MEMBER_ID), []);
     assert.equal(memberPositions.length, 1);
     assert.equal(memberPositions[0].token, 'XAH');
-    assert.equal(memberPositions[0].peakPriceXrp, undefined);
+    assert.equal(memberPositions[0].peakPriceXrp, 0.0227);
+    assert.notEqual(memberPositions[0].peakPriceXrp, 0.040225);
     assert.equal(memberPositions[0].entryPriceXrp, 0.0227);
     const ownerState = await getTrading('desk-shadow-state', null);
     assert.equal(ownerState.peaks.XAH.peakPriceXrp, 0.040225);

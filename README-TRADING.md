@@ -16,6 +16,9 @@ Required server env:
 - `ADMIN_PASSWORD`
 - `ADMIN_SESSION_SECRET` (optional; falls back to `ADMIN_API_KEY`)
 
+## Health
+GET `/api/health` and GET `/api/v1/health` return HTTP 200 `{ ok: true, timestamp }` with no auth.
+
 ## Endpoints (admin session or `x-admin-key`)
 - GET  /v1/trading/status
 - POST /v1/trading/mode     { autoTrade: boolean }
@@ -23,6 +26,10 @@ Required server env:
 - POST /v1/trading/manual   { side: "buy" | "sell", token?, amount? }
 - POST /v1/trading/submit   { tx: unsigned xrpl.js JSON }
 - GET  /api/v1/trading/desk  shadow decisions and parity vs the live bot (admin)
+
+GET `/api/v1/trading/status` overlays the latest proceeds sweep from the ledger onto `last_sweep` and rewrites the excluded-from-goal note with the active `goalXrp`. `goal_progress.progress_pct` is clamped to 0–100 for the progress bar; negative net P&L therefore shows `0`, and `progress_pct_raw` keeps the signed percent.
+
+GET `/api/v1/trading/sweep` returns the effective `pct` / `floor` from admin preferences, caches the XRPL proceeds snapshot briefly, and falls back instead of throwing 500 when the public node is `tooBusy`.
 
 ## Desk cron (shadow by default)
 `/api/cron/desk` runs every 5 minutes (`*/5 * * * *`) and ports the Level 5 Aggressive scan, exit, guard, and panel-decision logic.

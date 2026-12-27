@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { resetTradingMemoryForTests, setTrading, getTrading } from './tradingStore';
 import { generateMemberEnvelope } from './signer/memberKey';
 import { saveMemberAutoConfig, defaultMemberAutoConfig, memberPositionsKey, memberStatusKey } from './memberAuto';
-import { buildMemberOfferCreate, runMemberShadowScan, type MemberShadowPosition } from './memberScan';
+import { buildMemberOfferCreate, runMemberShadowScan, type MemberScanDeps, type MemberShadowPosition } from './memberScan';
 import { iouSignificantDigitCount } from './xrplIou';
 import { LEVEL5 } from './desk/rules';
 import type { Market } from './desk/types';
@@ -100,7 +100,7 @@ async function scanAt(opts: {
   now: string;
   vol6h?: number;
   vol24h?: number;
-  submitTx?: Parameters<typeof runMemberShadowScan>[0]['submitTx'];
+  submitTx?: MemberScanDeps['submitTx'];
   loadWallet?: ReturnType<typeof wallet>;
 }) {
   return runMemberShadowScan({
@@ -280,9 +280,9 @@ describe('member live exits', () => {
         regularKey: signer.address,
         lines: [{ currency: 'FUZZY', account: ISSUER, balance: '0.3333333333333333' }],
       }),
-      submitTx: async ({ tx }) => {
+      submitTx: async ({ tx }: { tx: Record<string, unknown> }) => {
         const tokens = tx.TakerGets as { value: string };
-        seen.push({ flags: tx.Flags, tokens: tokens.value });
+        seen.push({ flags: tx.Flags as number | undefined, tokens: tokens.value });
         return { ok: true, shadow: false, submitted: true, hash: 'SELLHASH', tx };
       },
     });
@@ -340,7 +340,7 @@ describe('member live exits', () => {
         regularKey: signer.address,
         lines: [{ currency: 'FUZZY', account: ISSUER, balance: '1500' }],
       }),
-      submitTx: async ({ tx }) => {
+      submitTx: async ({ tx }: { tx: Record<string, unknown> }) => {
         sold = String((tx.TakerGets as { value: string }).value);
         return { ok: true, shadow: false, submitted: true, hash: 'CAP', tx };
       },
