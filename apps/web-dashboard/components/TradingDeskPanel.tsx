@@ -11,11 +11,19 @@ import {
   openTradePositions,
   positionKey,
   positionToken,
+  positionValueXrp,
   sellRequestFor,
   type DeskPosition,
   type SellAction,
 } from '@/lib/desk/openPositions';
 import { currencyKeys, decodeCurrency } from '@/lib/currency';
+import {
+  countedOpenDeskPositions,
+  formatDustHoldingsLabel,
+  formatOpenPositionsLabel,
+  openPositionLimitFromStatus,
+  splitWalletHoldings,
+} from '@/lib/walletHoldingsDust';
 
 
 type ScanRow = { token?: string; passed?: boolean; reason?: string };
@@ -176,6 +184,7 @@ export function TradingDeskPanel() {
   const [buyNote, setBuyNote] = useState('');
   const [pnlMode, setPnlMode] = useState<'xrp' | 'pct'>('xrp');
   const [showUsd, setShowUsd] = useState(false);
+  const [showDustHoldings, setShowDustHoldings] = useState(false);
   const [xrpUsd, setXrpUsd] = useState<number | null>(null);
   const [agreement, setAgreement] = useState<any>(null);
   const [expirySec, setExpirySec] = useState<number | null>(null);
@@ -777,16 +786,62 @@ export function TradingDeskPanel() {
   const pausedByRisk = pnl < -dailyLossLimit;
 
   const xrpBal = Number(status?.balance ?? status?.spendable ?? 0);
-  const lineTokens = lines.filter(l => !positions.some(p => p.token === l.token) && Number(l.amount) !== 0).map(l => ({ token: l.token, amount: l.amount, valueXrp: '', pnl: '' }));
+  const lineTokens = lines.filter(l => !positions.some(p => p.token === l.token) && Number(l.amount) !== 0).map(l => {
+    const matched = positions.find((p) => currencyKeys(String(p.token || p.currency || '')).some((key) => currencyKeys(String(l.token || '')).includes(key)));
+    const mark = matched ? positionValueXrp(matched) : null;
+    return { token: l.token, amount: l.amount, valueXrp: mark != null ? `${mark} XRP` : '', pnl: '', markXrp: mark };
+  });
   const allTokens = [
-    { token: 'XRP', amount: xrpBal ? xrpBal.toFixed(2) : '—', valueXrp: status?.spendable != null ? `spendable ${Number(status.spendable).toFixed(2)}` : '', pnl: '' },
-    ...positions.map(p => ({ token: p.token, amount: p.amount, valueXrp: p.valueXrp ? `${p.valueXrp} XRP` : '', pnl: p.pnl ?? '' })),
+    { token: 'XRP', amount: xrpBal ? xrpBal.toFixed(2) : '—', valueXrp: status?.spendable != null ? `spendable ${Number(status.spendable).toFixed(2)}` : '', pnl: '', markXrp: xrpBal },
+    ...positions.map(p => {
+      const mark = positionValueXrp(p);
+      return { token: p.token, amount: p.amount, valueXrp: mark != null ? `${mark} XRP` : (p.valueXrp ? `${p.valueXrp} XRP` : ''), pnl: p.pnl ?? '', markXrp: mark };
+    }),
     ...lineTokens,
   ];
+  const holdingsSplit = splitWalletHoldings(allTokens, positions);
+  const openDeskCount = countedOpenDeskPositions(positions).length;
+  const openDeskLimit = openPositionLimitFromStatus(status);
+  const openPositionsLabel = formatOpenPositionsLabel(openDeskCount, openDeskLimit);
   const totalValue = xrpBal + positions.reduce((s, p) => s + (Number(p.valueXrp) || 0), 0);
 
   const btn = "rounded-lg px-3 py-2 text-sm font-medium bg-cyan-500 text-white hover:bg-cyan-400 disabled:opacity-50";
   const btnSecondary = "rounded-lg px-3 py-2 text-sm font-medium bg-slate-700 text-cyan-100 hover:bg-slate-600";
+
+  const renderHoldingRow = (p: (typeof allTokens)[number], quiet = false) => (
+    <div key={`${quiet ? 'dust-' : ''}${p.token}`} className={`rounded-xl border px-3 py-2 ${quiet ? 'border-cyan-950/60 opacity-80' : 'border-cyan-950'}`}>
+      <div className="flex justify-between text-sm">
+        <span className={quiet ? 'text-cyan-200/70' : 'text-cyan-200'}>{p.token}</span>
+        <span className={quiet ? 'text-white/80' : 'text-white'}>{p.token === 'XRP' && showUsd && xrpUsd && Number(p.amount) ? `$${(Number(p.amount) * xrpUsd).toLocaleString(undefined, { maximumFractionDigits: 2 })}` : p.amount}</span>
+      </div>
+      {(p.valueXrp || p.pnl) && (
+        <div className={`flex justify-between text-xs mt-1 ${quiet ? 'text-cyan-200/50' : 'text-cyan-200/60'}`}>
+          <span>{p.valueXrp}</span>
+          <span>{p.pnl}</span>
+        </div>
+      )}
+      {p.token !== 'XRP' && Number(p.amount) > 0 && (() => {
+        const held = positions.find((row) => positionToken(row).toUpperCase() === String(p.token || '').toUpperCase());
+        if (held && !isOpenTradePosition(held)) return null;
+        const target = held || p;
+        const selling = isSellPending(sellingKeys, target);
+        return (
+          <div className="mt-1">
+            <button
+              type="button"
+              data-token={positionToken(target)}
+              disabled={selling}
+              onClick={() => { void sellPosition(target, 'sell_now'); }}
+              className="text-red-400 mr-3 text-sm disabled:opacity-50"
+            >
+              {selling ? 'Selling…' : 'Sell'}
+            </button>
+            <button onClick={() => postControl('move_stop_be', positionToken(target))} className="text-cyan-400 text-sm">BE</button>
+          </div>
+        );
+      })()}
+    </div>
+  );
 
   const Section = ({ id, title, children }: { id: keyof typeof open; title: string; children: ReactNode }) => (
     <div className="bg-black/30 backdrop-blur rounded-2xl mb-2 border border-cyan-900/40">
@@ -952,6 +1007,7 @@ export function TradingDeskPanel() {
         ))}
       </div>
 
+      <div className="text-sm text-cyan-100 mb-3">{openPositionsLabel}</div>
       {openTradePositions(positions).map((p) => {
         const tradePnl = Number(p.pnl);
         const down = Number.isFinite(tradePnl) && tradePnl < 0;
@@ -1029,40 +1085,19 @@ export function TradingDeskPanel() {
       <div className="rounded-xl border border-cyan-900/40 bg-black/30 px-3 py-3 mb-3">
         <div className="text-xs tracking-widest text-cyan-300">WALLET HOLDINGS</div>
         <div className="mt-3 space-y-2">
-          {allTokens.map((p) => (
-            <div key={p.token} className="rounded-xl border border-cyan-950 px-3 py-2">
-              <div className="flex justify-between text-sm">
-                <span className="text-cyan-200">{p.token}</span>
-                <span className="text-white">{p.token === 'XRP' && showUsd && xrpUsd && Number(p.amount) ? `$${(Number(p.amount) * xrpUsd).toLocaleString(undefined, { maximumFractionDigits: 2 })}` : p.amount}</span>
-              </div>
-              {(p.valueXrp || p.pnl) && (
-                <div className="flex justify-between text-cyan-200/60 text-xs mt-1">
-                  <span>{p.valueXrp}</span>
-                  <span>{p.pnl}</span>
-                </div>
-              )}
-              {p.token !== 'XRP' && Number(p.amount) > 0 && (() => {
-                const held = positions.find((row) => positionToken(row).toUpperCase() === String(p.token || '').toUpperCase());
-                if (held && !isOpenTradePosition(held)) return null;
-                const target = held || p;
-                const selling = isSellPending(sellingKeys, target);
-                return (
-                  <div className="mt-1">
-                    <button
-                      type="button"
-                      data-token={positionToken(target)}
-                      disabled={selling}
-                      onClick={() => { void sellPosition(target, 'sell_now'); }}
-                      className="text-red-400 mr-3 text-sm disabled:opacity-50"
-                    >
-                      {selling ? 'Selling…' : 'Sell'}
-                    </button>
-                    <button onClick={() => postControl('move_stop_be', positionToken(target))} className="text-cyan-400 text-sm">BE</button>
-                  </div>
-                );
-              })()}
-            </div>
-          ))}
+          {holdingsSplit.visible.map((p) => renderHoldingRow(p))}
+          {holdingsSplit.dust.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowDustHoldings((open) => !open)}
+              aria-expanded={showDustHoldings}
+              className="w-full text-left rounded-xl border border-cyan-950/70 px-3 py-2 text-xs text-cyan-200/55 hover:text-cyan-200/80"
+            >
+              {formatDustHoldingsLabel(holdingsSplit.dust.length, holdingsSplit.dustValueXrp)}
+              <span className="float-right text-cyan-700">{showDustHoldings ? '−' : '+'}</span>
+            </button>
+          )}
+          {showDustHoldings && holdingsSplit.dust.map((p) => renderHoldingRow(p, true))}
         </div>
       </div>
       {shownConflicts.length > 0 && (
