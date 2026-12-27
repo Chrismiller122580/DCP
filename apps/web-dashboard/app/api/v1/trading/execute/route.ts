@@ -5,7 +5,19 @@ import { loadSwitches } from '@/lib/trading/switches';
 import { botRulesFromReasons, decodeCurrency, num as deskNum, scanFails, stricter, type DeskRules } from '@/lib/trading/moreXrp';
 import { savedMaxSpreadPct, spreadFailMessage, spreadOverCap } from '@/lib/trading/spreadCap';
 import { spreadPct } from '@/lib/desk/market';
-import { accountInfo, loadMarket } from '@/lib/desk/rpc';
+import { accountInfo, accountLines, loadMarket } from '@/lib/desk/rpc';
+import {
+  alreadyHeldForExecute,
+  countedHeldPositions,
+  executeHeldAmount,
+  findStoredHeldRow,
+  heldAmountForBuy,
+  liveHoldingValueXrp,
+  walletLineAmount,
+  type ExecuteHeldLine,
+  type ExecuteHeldRow,
+} from '@/lib/desk/executeHeld';
+import type { Market } from '@/lib/desk/types';
 import { validate, rejectPayment, TRADING_WALLET, MIN_TRADE_XRP, MAX_TRADE_XRP, type SignRequest, dropsToXrp, offerCreateBuyXrp, validateOfferCreateBuySize } from '@/lib/signer/rules';
 import { prisma } from '@/lib/prisma';
 import { decryptSeed, type KeyEnvelope } from '@/lib/signer/key';
@@ -107,6 +119,20 @@ export async function POST(request: Request) {
   const open = (Array.isArray(positions) ? positions : []).filter((row: { amount?: unknown; status?: string }) => Math.abs(Number(row?.amount)) > 0 && row?.status !== 'closed');
   const nameOf = (currency: string) => String(body.token || decodeCurrency(currency)).toUpperCase();
   const positionFor = (name: string) => open.find((row: { token?: string }) => String(row?.token || '').toUpperCase() === name);
+  const markets = new Map<string, Market | null>();
+  const marketKey = (currency: string, issuer: string) => `${currency}|${issuer}`;
+  const marketFor = async (currency: string, issuer: string): Promise<Market | null> => {
+    const key = marketKey(currency, issuer);
+    if (markets.has(key)) return markets.get(key) ?? null;
+    try {
+      const market = await loadMarket(currency, issuer);
+      markets.set(key, market);
+      return market;
+    } catch {
+      markets.set(key, null);
+      return null;
+    }
+  };
 
   if (getsXrp != null && paysToken) {
     const name = nameOf(paysToken.currency);
@@ -133,7 +159,9 @@ export async function POST(request: Request) {
     }) || carried;
     const fails = scanFails(row || '', rules, { ignoreSpread: true });
     try {
-      const liveSpread = spreadPct(await loadMarket(paysToken.currency, paysToken.issuer));
+      const liveMarket = await marketFor(paysToken.currency, paysToken.issuer);
+      if (!liveMarket) throw new Error('no book');
+      const liveSpread = spreadPct(liveMarket);
       if (spreadOverCap(liveSpread, maxSpreadPct)) fails.push(spreadFailMessage(liveSpread, maxSpreadPct));
     } catch {
       fails.push('no book');
@@ -146,7 +174,17 @@ export async function POST(request: Request) {
       return String(row?.token || '').toUpperCase() === name && row?.at && Date.now() - new Date(row.at).getTime() < 24 * 60 * 60 * 1000;
     });
     if (hidden) return NextResponse.json({ ok: false, code: 'DISMISSED', token: name }, { status: 400 });
-    if (positionFor(name)) {
+    const storedHeld = (positionFor(name) || findStoredHeldRow(open as ExecuteHeldRow[], name)) as ExecuteHeldRow | null;
+    let walletAmount = 0;
+    try {
+      walletAmount = walletLineAmount(await accountLines() as ExecuteHeldLine[], paysToken.currency, paysToken.issuer);
+    } catch {
+      walletAmount = 0;
+    }
+    const heldAmount = heldAmountForBuy({ stored: storedHeld, walletAmount });
+    const heldMarket = await marketFor(paysToken.currency, paysToken.issuer);
+    const heldValueXrp = liveHoldingValueXrp(heldAmount, heldMarket);
+    if (alreadyHeldForExecute({ amount: heldAmount, liveValueXrp: heldValueXrp })) {
       return NextResponse.json({ ok: false, code: 'ALREADY_HELD', token: name }, { status: 400 });
     }
     if (getsXrp > MAX_TRADE_XRP) {
@@ -160,8 +198,17 @@ export async function POST(request: Request) {
       spendable = null;
     }
     const cap = maxOpenSlots(spendable, limits?.maxHoldings);
-    if (open.length >= cap) {
-      return NextResponse.json({ ok: false, code: 'HOLDINGS_FULL', open: open.length, cap, spendableXrp: spendable }, { status: 400 });
+    const heldValues = new Map<ExecuteHeldRow, number | null>();
+    for (const row of open as ExecuteHeldRow[]) {
+      const amount = executeHeldAmount(row);
+      const currency = String(row.currency || row.token || '');
+      const issuer = String(row.issuer || '');
+      const market = currency && issuer ? await marketFor(currency, issuer) : null;
+      heldValues.set(row, liveHoldingValueXrp(amount, market));
+    }
+    const countedOpen = countedHeldPositions(open as ExecuteHeldRow[], (row) => heldValues.get(row) ?? null);
+    if (countedOpen.length >= cap) {
+      return NextResponse.json({ ok: false, code: 'HOLDINGS_FULL', open: countedOpen.length, cap, spendableXrp: spendable }, { status: 400 });
     }
     const ask = await bestAsk(paysToken.currency, paysToken.issuer);
     const limit = getsXrp / paysToken.value;
