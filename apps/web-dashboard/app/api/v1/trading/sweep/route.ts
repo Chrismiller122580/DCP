@@ -4,61 +4,49 @@ import { getTrading, setTrading } from '@/lib/tradingStore';
 import { decryptSeed, type KeyEnvelope } from '@/lib/signer/key';
 import { TRADING_WALLET } from '@/lib/signer/rules';
 import { isAdmin, requireAdmin } from '@/lib/desk/auth';
+import { loadEffectiveSweepConfig, SWEEP_FLOOR_DEFAULT } from '@/lib/sweepConfig';
+import { loadSweepLedgerSnapshot, PROCEEDS_WALLET } from '@/lib/sweepLedger';
 
-const PROCEEDS = 'rDBKBf4sZ1gfkZ82jzKHzjVhssnEcNcesw';
-const FLOOR_DEFAULT = 1000;
 const MIN_SWEEP = 5;
 
 function nyDay() {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 }
 
-async function proceedsBalance(): Promise<number | null> {
-  const client = new Client('wss://xrplcluster.com');
-  try {
-    await client.connect();
-    const info = await client.request({ command: 'account_info', account: PROCEEDS, ledger_index: 'validated' });
-    return Number(info.result.account_data.Balance) / 1e6;
-  } catch {
-    return null;
-  } finally {
-    try { await client.disconnect(); } catch {}
-  }
-}
-
-async function sweptFromTrading(): Promise<number> {
-  let marker: any;
-  let total = 0;
-  for (let page = 0; page < 10; page++) {
-    const params: any = { account: PROCEEDS, ledger_index_min: -1, ledger_index_max: -1, limit: 200 };
-    if (marker) params.marker = marker;
-    const res = await fetch('https://xrplcluster.com', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ method: 'account_tx', params: [params] }),
-    });
-    const result = (await res.json())?.result || {};
-    for (const row of result.transactions || []) {
-      const tx = row.tx || row.tx_json || {};
-      const meta = row.meta || {};
-      if (tx.TransactionType !== 'Payment' || meta.TransactionResult !== 'tesSUCCESS') continue;
-      if (tx.Account !== TRADING_WALLET || tx.Destination !== PROCEEDS) continue;
-      if (typeof tx.Amount !== 'string') continue;
-      total += Number(tx.Amount) / 1e6;
-    }
-    marker = result.marker;
-    if (!marker) break;
-  }
-  return Math.round(total * 1e6) / 1e6;
-}
-
 export async function GET(request: Request) {
   if (!isAdmin(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  const cfg = await getTrading('sweep', { pct: 50, floor: FLOOR_DEFAULT, time: '14:00', lastDay: null });
-  const balance = await proceedsBalance();
-  const sweptTotal = await sweptFromTrading();
-  const choice = await getTrading('proceeds-choice', null);
-  return NextResponse.json({ ...cfg, proceeds: PROCEEDS, proceedsBalance: balance, sweptTotal, proceedsChoice: choice });
+  try {
+    const cfg = await loadEffectiveSweepConfig();
+    const snapshot = await loadSweepLedgerSnapshot();
+    const choice = await getTrading('proceeds-choice', null);
+    return NextResponse.json({
+      ...cfg,
+      proceeds: PROCEEDS_WALLET,
+      proceedsBalance: snapshot.proceedsBalance,
+      sweptTotal: snapshot.sweptTotal,
+      lastSweep: snapshot.lastSweep,
+      proceedsChoice: choice,
+      stale: snapshot.stale || undefined,
+      warning: snapshot.error || undefined,
+    });
+  } catch (e: any) {
+    const cfg = await loadEffectiveSweepConfig().catch(() => ({
+      pct: 50,
+      floor: SWEEP_FLOOR_DEFAULT,
+      time: '14:00',
+      lastDay: null,
+    }));
+    return NextResponse.json({
+      ...cfg,
+      proceeds: PROCEEDS_WALLET,
+      proceedsBalance: null,
+      sweptTotal: 0,
+      lastSweep: null,
+      proceedsChoice: null,
+      stale: true,
+      warning: e?.message || 'sweep snapshot unavailable',
+    });
+  }
 }
 
 export async function POST(request: Request) {
@@ -74,18 +62,13 @@ export async function POST(request: Request) {
       choice: saved,
       rollback: choice === 'rollback' ? {
         amount: Number(body.amount) || 0,
-        from: PROCEEDS,
+        from: PROCEEDS_WALLET,
         to: TRADING_WALLET,
         note: 'The app can only send from the trading wallet. Roll back has to be signed by the proceeds wallet in Xaman.',
       } : null,
     });
   }
-  let cfg = await getTrading('sweep', { pct: 50, floor: FLOOR_DEFAULT, time: '14:00', lastDay: null });
-  try {
-    const prefs = await getTrading('preferences', {});
-    if (prefs && prefs.floorXrp != null) cfg = { ...cfg, floor: Number(prefs.floorXrp) };
-    if (prefs && prefs.sweepPct != null) cfg = { ...cfg, pct: Number(prefs.sweepPct) };
-  } catch {}
+  let cfg = await loadEffectiveSweepConfig();
   if (body.pct != null || body.floor != null) {
     const next = { ...cfg, pct: body.pct ?? cfg.pct, floor: body.floor ?? cfg.floor };
     await setTrading('sweep', next);
@@ -101,7 +84,7 @@ export async function POST(request: Request) {
 
   const status = await getTrading('status', {});
   const spendable = Number(status.spendable ?? status.balance ?? 0);
-  const floor = Number(cfg.floor ?? FLOOR_DEFAULT);
+  const floor = Number(cfg.floor ?? SWEEP_FLOOR_DEFAULT);
   const pct = Number(cfg.pct ?? 50);
   const excess = Math.max(0, spendable - floor);
   const amount = Math.floor((excess * pct) / 100 * 100) / 100;
@@ -120,7 +103,7 @@ export async function POST(request: Request) {
     const prepared = await client.autofill({
       TransactionType: 'Payment',
       Account: TRADING_WALLET,
-      Destination: PROCEEDS,
+      Destination: PROCEEDS_WALLET,
       Amount: xrpToDrops(amount),
     });
     const signed = wallet.sign(prepared);
