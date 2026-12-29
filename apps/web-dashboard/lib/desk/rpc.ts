@@ -2,31 +2,87 @@ import { TRADING_WALLET } from './rules';
 import { bookFromOffers } from './market';
 import type { Market } from './types';
 import { fetchAccountLines } from '@/lib/trustLines';
+import { isXrplBusy } from '@/lib/xrplRpc';
 
-const RPCS = ['https://xrplcluster.com', 'https://s1.ripple.com:51234'];
+export const XRPL_RPCS = ['https://xrplcluster.com', 'https://s1.ripple.com:51234'] as const;
 
-export async function rpc(method: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
+const RPC_RETRIES = 2;
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function resultLooksBusy(result: Record<string, unknown> | null, raw: unknown): boolean {
+  if (!result) return isXrplBusy(raw);
+  if (result.status === 'error' && isXrplBusy(result.error || result.error_message || result)) return true;
+  return isXrplBusy(result.error_message || result.error);
+}
+
+function rpcSucceeded(result: Record<string, unknown> | null | undefined): boolean {
+  if (!result || result.status === 'error') return false;
+  if (result.status === 'success') return true;
+  return Boolean(
+    result.account_data ||
+      result.amm ||
+      result.offers ||
+      result.lines ||
+      result.transactions ||
+      result.ledger_index ||
+      result.ledger_current_index ||
+      result.hash ||
+      result.engine_result ||
+      result.drops ||
+      result.info ||
+      result.tx_json,
+  );
+}
+
+export async function rpc(
+  method: string,
+  params: Record<string, unknown>,
+  options?: { retries?: number; timeoutMs?: number },
+): Promise<Record<string, unknown>> {
+  const retries = options?.retries ?? RPC_RETRIES;
+  const timeoutMs = options?.timeoutMs ?? 20000;
   let last: unknown;
-  for (const url of RPCS) {
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ method, params: [params] }),
-        cache: 'no-store',
-        signal: AbortSignal.timeout(20000),
-      });
-      const data = await res.json();
-      const result = data?.result;
-      if (result?.status === 'success' || result?.account_data || result?.amm || result?.offers || result?.lines || result?.transactions) {
-        return result;
+
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    let retryable = false;
+    for (const url of XRPL_RPCS) {
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ method, params: [params] }),
+          cache: 'no-store',
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        const data = await res.json().catch(() => ({}));
+        const result = (data?.result || data) as Record<string, unknown>;
+        if (res.status === 429 || resultLooksBusy(result, data)) {
+          last = result?.error_message || result?.error || data;
+          retryable = true;
+          continue;
+        }
+        if (rpcSucceeded(result)) return result;
+        last = result || data;
+      } catch (e) {
+        last = e;
+        retryable = true;
       }
-      last = result || data;
-    } catch (e) {
-      last = e;
     }
+    if (!retryable || attempt >= retries) break;
+    await sleep(200 * (attempt + 1) * (attempt + 1));
   }
-  throw new Error(`${method} failed: ${String(last).slice(0, 160)}`);
+
+  const err = new Error(`${method} failed: ${String(last).slice(0, 160)}`);
+  (err as Error & { busy?: boolean }).busy = isXrplBusy(last);
+  throw err;
+}
+
+export function isRpcBusyError(error: unknown): boolean {
+  if (error && typeof error === 'object' && 'busy' in error && (error as { busy?: boolean }).busy) return true;
+  return isXrplBusy(error instanceof Error ? error.message : error);
 }
 
 export async function accountInfo() {
@@ -51,6 +107,37 @@ export async function validatedLedger(): Promise<number> {
   return Number(result.ledger_index || 0);
 }
 
+export async function currentLedger(): Promise<number> {
+  try {
+    const result = await rpc('ledger_current', {});
+    const index = Number(result.ledger_current_index || result.ledger_index || 0);
+    if (index > 0) return index;
+  } catch {
+    /* fall through to validated */
+  }
+  return validatedLedger();
+}
+
+export async function openLedgerFeeDrops(): Promise<string> {
+  try {
+    const result = await rpc('fee', {});
+    const drops = result.drops as { open_ledger_fee?: string; minimum_fee?: string; base_fee?: string } | undefined;
+    const fee = drops?.open_ledger_fee || drops?.minimum_fee || drops?.base_fee;
+    if (fee && /^[0-9]+$/.test(String(fee))) return String(fee);
+  } catch {
+    /* default fee */
+  }
+  return '12';
+}
+
+export async function lookupTx(hash: string): Promise<Record<string, unknown> | null> {
+  try {
+    return await rpc('tx', { transaction: hash, binary: false });
+  } catch {
+    return null;
+  }
+}
+
 export async function ammInfo(currency: string, issuer: string, ledger: string | number = 'validated') {
   const result = await rpc('amm_info', {
     asset: { currency: 'XRP' },
@@ -68,7 +155,14 @@ export async function ammInfo(currency: string, issuer: string, ledger: string |
 
 export async function loadMarket(currency: string, issuer: string): Promise<Market> {
   const [amm, asks, bids] = await Promise.all([
-    ammInfo(currency, issuer),
+    ammInfo(currency, issuer).catch((error) => {
+      if (isRpcBusyError(error)) throw error;
+      const message = String(error instanceof Error ? error.message : error).toLowerCase();
+      if (message.includes('actnotfound') || message.includes('no amm')) {
+        return { X: 0, T: 0, fee: 0 };
+      }
+      throw error;
+    }),
     rpc('book_offers', { taker_gets: { currency, issuer }, taker_pays: { currency: 'XRP' }, limit: 60, ledger_index: 'validated' }),
     rpc('book_offers', { taker_gets: { currency: 'XRP' }, taker_pays: { currency, issuer }, limit: 60, ledger_index: 'validated' }),
   ]);

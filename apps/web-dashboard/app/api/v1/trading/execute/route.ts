@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
-import { Client, Wallet } from 'xrpl';
 import { getTrading, setTrading } from '@/lib/tradingStore';
 import { loadSwitches } from '@/lib/trading/switches';
 import { botRulesFromReasons, decodeCurrency, num as deskNum, scanFails, stricter, type DeskRules } from '@/lib/trading/moreXrp';
 import { savedMaxSpreadPct, spreadFailMessage, spreadOverCap } from '@/lib/trading/spreadCap';
 import { spreadPct } from '@/lib/desk/market';
-import { accountInfo, accountLines, loadMarket } from '@/lib/desk/rpc';
+import { accountInfo, accountLines, isRpcBusyError, loadMarket } from '@/lib/desk/rpc';
+import { buyLimitReject, quoteExecuteAsk, quoteExecuteBid, sellLimitReject } from '@/lib/desk/executeQuote';
+import { submitExecuteTx } from '@/lib/desk/executeSubmit';
 import {
   alreadyHeldForExecute,
   countedHeldPositions,
@@ -20,7 +21,7 @@ import {
 import type { Market } from '@/lib/desk/types';
 import { validate, rejectPayment, TRADING_WALLET, MIN_TRADE_XRP, MAX_TRADE_XRP, type SignRequest, dropsToXrp, offerCreateBuyXrp, validateOfferCreateBuySize } from '@/lib/signer/rules';
 import { prisma } from '@/lib/prisma';
-import { decryptSeed, type KeyEnvelope } from '@/lib/signer/key';
+import { type KeyEnvelope } from '@/lib/signer/key';
 import { isAdmin, requireAdmin } from '@/lib/desk/auth';
 import { alignedCooldownHours, alignedMaxHoldings, LEVEL5, maxOpenSlots } from '@/lib/desk/rules';
 import { evaluateSellGuard, sellGuardRejectBody } from '@/lib/desk/sellGuard';
@@ -33,40 +34,6 @@ function tokenAmount(field: unknown): { currency: string; issuer: string; value:
   const value = Number(row.value);
   if (!row.currency || !row.issuer || !(value > 0)) return null;
   return { currency: row.currency, issuer: row.issuer, value };
-}
-
-async function bestAsk(currency: string, issuer: string): Promise<number | null> {
-  const res = await fetch('https://xrplcluster.com', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      method: 'book_offers',
-      params: [{ taker_pays: { currency: 'XRP' }, taker_gets: { currency, issuer }, limit: 1 }],
-    }),
-  });
-  const data = await res.json();
-  const offer = data?.result?.offers?.[0];
-  const xrp = typeof offer?.TakerPays === 'string' ? Number(offer.TakerPays) / 1_000_000 : null;
-  const tokens = offer?.TakerGets?.value != null ? Number(offer.TakerGets.value) : null;
-  if (!xrp || !tokens) return null;
-  return xrp / tokens;
-}
-
-async function bestBid(currency: string, issuer: string): Promise<number | null> {
-  const res = await fetch('https://xrplcluster.com', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      method: 'book_offers',
-      params: [{ taker_gets: { currency: 'XRP' }, taker_pays: { currency, issuer }, limit: 1 }],
-    }),
-  });
-  const data = await res.json();
-  const offer = data?.result?.offers?.[0];
-  const xrp = typeof offer?.TakerGets === 'string' ? Number(offer.TakerGets) / 1_000_000 : null;
-  const tokens = offer?.TakerPays?.value != null ? Number(offer.TakerPays.value) : null;
-  if (!xrp || !tokens) return null;
-  return xrp / tokens;
 }
 
 const ALLOWED = new Set(['OfferCreate', 'TrustSet']);
@@ -128,7 +95,8 @@ export async function POST(request: Request) {
       const market = await loadMarket(currency, issuer);
       markets.set(key, market);
       return market;
-    } catch {
+    } catch (error) {
+      if (isRpcBusyError(error)) throw error;
       markets.set(key, null);
       return null;
     }
@@ -163,7 +131,10 @@ export async function POST(request: Request) {
       if (!liveMarket) throw new Error('no book');
       const liveSpread = spreadPct(liveMarket);
       if (spreadOverCap(liveSpread, maxSpreadPct)) fails.push(spreadFailMessage(liveSpread, maxSpreadPct));
-    } catch {
+    } catch (error) {
+      if (isRpcBusyError(error)) {
+        return NextResponse.json({ ok: false, code: 'XRPL_BUSY', token: name, error: error instanceof Error ? error.message : 'XRPL busy' }, { status: 503 });
+      }
       fails.push('no book');
     }
     if (fails.length) {
@@ -210,18 +181,38 @@ export async function POST(request: Request) {
     if (countedOpen.length >= cap) {
       return NextResponse.json({ ok: false, code: 'HOLDINGS_FULL', open: countedOpen.length, cap, spendableXrp: spendable }, { status: 400 });
     }
-    const ask = await bestAsk(paysToken.currency, paysToken.issuer);
+    let buyMarket: Market | null = null;
+    try {
+      buyMarket = await marketFor(paysToken.currency, paysToken.issuer);
+    } catch (error) {
+      if (isRpcBusyError(error)) {
+        return NextResponse.json({ ok: false, code: 'XRPL_BUSY', token: name, error: error instanceof Error ? error.message : 'XRPL busy' }, { status: 503 });
+      }
+      throw error;
+    }
+    const ask = quoteExecuteAsk(buyMarket, getsXrp);
     const limit = getsXrp / paysToken.value;
-    if (!ask || limit > ask * 1.015) {
-      return NextResponse.json({ ok: false, code: ask ? 'OVERPAY' : 'NO_ASK', token: name, ask, limit, xrp: getsXrp }, { status: 400 });
+    const buyReject = buyLimitReject(limit, ask);
+    if (buyReject) {
+      return NextResponse.json({ ok: false, code: buyReject, token: name, ask, limit, xrp: getsXrp }, { status: 400 });
     }
   }
 
   if (paysXrp != null && getsToken) {
-    const bid = await bestBid(getsToken.currency, getsToken.issuer);
+    let sellMarket: Market | null = null;
+    try {
+      sellMarket = await marketFor(getsToken.currency, getsToken.issuer);
+    } catch (error) {
+      if (isRpcBusyError(error)) {
+        return NextResponse.json({ ok: false, code: 'XRPL_BUSY', error: error instanceof Error ? error.message : 'XRPL busy' }, { status: 503 });
+      }
+      throw error;
+    }
+    const bid = quoteExecuteBid(sellMarket, getsToken.value);
     const limit = paysXrp / getsToken.value;
-    if (!bid || limit > bid * 1.02) {
-      const code = bid ? 'PRICE_ABOVE_BOOK' : 'NO_BID';
+    const sellReject = sellLimitReject(limit, bid);
+    if (sellReject) {
+      const code = sellReject;
       await setTrading('signer-rejects', {
         at: new Date().toISOString(),
         code,
@@ -255,28 +246,18 @@ export async function POST(request: Request) {
   const envelope = await getTrading('key_envelope', null) as KeyEnvelope | null;
   if (!envelope) return NextResponse.json({ ok: false, code: 'KEY_NOT_AUTHORIZED' }, { status: 409 });
 
-  const client = new Client('wss://xrplcluster.com');
   try {
-    await client.connect();
-    const seed = decryptSeed(envelope);
-    const wallet = Wallet.fromSeed(seed);
-    const prepared = await client.autofill({
-      ...tx,
-      Account: TRADING_WALLET,
-    });
-    const signed = wallet.sign(prepared);
-    const submitted = await client.submitAndWait(signed.tx_blob);
-    const meta: any = submitted.result.meta;
-    const code = typeof meta === 'object' ? meta.TransactionResult : 'unknown';
-    return NextResponse.json({
-      ok: code === 'tesSUCCESS',
-      hash: submitted.result.hash,
-      result: code,
-    });
+    const submitted = await submitExecuteTx(tx, envelope);
+    if (submitted.result) {
+      return NextResponse.json({
+        ok: submitted.ok,
+        hash: submitted.hash,
+        result: submitted.result,
+      });
+    }
+    return NextResponse.json({ ok: false, hash: submitted.hash, error: submitted.error || 'submit failed' }, { status: 500 });
   } catch (e: any) {
     return NextResponse.json({ ok: false, error: e.message || 'submit failed' }, { status: 500 });
-  } finally {
-    try { await client.disconnect(); } catch {}
   }
 }
 

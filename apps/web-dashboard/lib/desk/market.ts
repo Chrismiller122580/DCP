@@ -20,19 +20,61 @@ export function ammBid(market: Market): number | null {
   return market.spot * (1 - market.fee);
 }
 
+/** Best executable ask across the CLOB and the AMM, including the pool trading fee. */
+export function executableAsk(market: Market): number | null {
+  const asks = market.asks.map((row) => row.price).filter((price) => price > 0);
+  const poolAsk = ammAsk(market);
+  if (poolAsk != null) asks.push(poolAsk);
+  if (!asks.length) return null;
+  return Math.min(...asks);
+}
+
+/** Best executable bid across the CLOB and the AMM, including the pool trading fee. */
+export function executableBid(market: Market): number | null {
+  const bids = market.bids.map((row) => row.price).filter((price) => price > 0);
+  const poolBid = ammBid(market);
+  if (poolBid != null) bids.push(poolBid);
+  if (!bids.length) return null;
+  return Math.max(...bids);
+}
+
 /**
  * Best executable bid/ask across the CLOB and the AMM.
  * XRPL routes through whichever venue is tighter, so the spread cap must use both.
  */
 export function executableBidAsk(market: Market): { bid: number; ask: number } | null {
-  const asks = market.asks.map((row) => row.price).filter((price) => price > 0);
-  const bids = market.bids.map((row) => row.price).filter((price) => price > 0);
-  const poolAsk = ammAsk(market);
-  const poolBid = ammBid(market);
-  if (poolAsk != null) asks.push(poolAsk);
-  if (poolBid != null) bids.push(poolBid);
-  if (!asks.length || !bids.length) return null;
-  return { ask: Math.min(...asks), bid: Math.max(...bids) };
+  const ask = executableAsk(market);
+  const bid = executableBid(market);
+  if (ask == null || bid == null) return null;
+  return { ask, bid };
+}
+
+/**
+ * Average buy price for `sizeXrp`, walking CLOB asks and the AMM together.
+ * Falls back to the combined top-of-book ask when the book cannot fill the size.
+ */
+export function executeAskForSize(market: Market, sizeXrp: number): number | null {
+  const top = executableAsk(market);
+  if (top == null) return null;
+  if (sizeXrp > 0) {
+    const { spent, got } = simBuy(sizeXrp, market);
+    if (got > 0 && spent > 0) return spent / got;
+  }
+  return top;
+}
+
+/**
+ * Average sell price for `qty` tokens, walking CLOB bids and the AMM together.
+ * Falls back to the combined top-of-book bid when the book cannot fill the size.
+ */
+export function executeBidForSize(market: Market, qty: number): number | null {
+  const top = executableBid(market);
+  if (top == null) return null;
+  if (qty > 0) {
+    const proceeds = simSell(qty, market);
+    if (proceeds > 0) return proceeds / qty;
+  }
+  return top;
 }
 
 export function spreadPct(market: Market): number | null {
