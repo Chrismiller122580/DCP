@@ -12,6 +12,8 @@ export function isXrplBusy(value: unknown): boolean {
   return (
     lower.includes('toobusy') ||
     lower.includes('too busy') ||
+    lower.includes('slowdown') ||
+    lower.includes('slow down') ||
     lower.includes('rate limit') ||
     lower.includes('units quota')
   );
