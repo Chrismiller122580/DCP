@@ -1,6 +1,6 @@
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { publicRequestOrigin, xamanSigninReturnUrl } from './xamanReturnUrl';
+import { publicRequestOrigin, xamanAutoReturnUrl, xamanSigninReturnUrl } from './xamanReturnUrl';
 
 const originalAppUrl = process.env.NEXT_PUBLIC_APP_URL;
 
@@ -66,5 +66,21 @@ describe('Xaman SignIn return_url', () => {
     process.env.NEXT_PUBLIC_APP_URL = 'https://www.directconnectpay.com/app';
     const request = new Request('http://localhost:3000/api/v1/public/auth/signin');
     assert.equal(publicRequestOrigin(request), 'https://www.directconnectpay.com');
+  });
+});
+
+describe('Xaman RegularKey return_url', () => {
+  it('returns traders to /auto with the Xaman {id} placeholder unencoded', () => {
+    const urls = xamanAutoReturnUrl('https://dcp-web-dashboard.vercel.app');
+    assert.deepEqual(urls, {
+      app: 'https://dcp-web-dashboard.vercel.app/auto?regularkey={id}',
+      web: 'https://dcp-web-dashboard.vercel.app/auto?regularkey={id}',
+    });
+    assert.equal(urls?.app.includes('%7Bid%7D'), false);
+  });
+
+  it('rejects unsafe origins', () => {
+    assert.equal(xamanAutoReturnUrl('javascript:alert(1)'), null);
+    assert.equal(xamanAutoReturnUrl('https://user:pass@example.com'), null);
   });
 });

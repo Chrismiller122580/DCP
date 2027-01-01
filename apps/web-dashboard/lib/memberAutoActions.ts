@@ -1,7 +1,9 @@
+import { getTrading, setTrading } from '@/lib/tradingStore';
 import { loadDesk, validWallet } from '@/lib/publicDesk';
 import {
   loadMemberAutoConfig,
   loadMemberStatus,
+  memberRegularKeyPayloadKey,
   publicMemberAutoConfig,
   saveMemberAutoConfig,
   type MemberAutoConfig,
@@ -70,17 +72,39 @@ export async function provisionMemberSigner(member: Member) {
   };
 }
 
-export async function createMemberRegularKeyPayload(member: Member, action: 'set' | 'revoke') {
+type RegularKeyPayloadRecord = {
+  uuid: string;
+  action: 'set' | 'revoke';
+  regularKey: string | null;
+  createdAt: string;
+};
+
+async function rememberMemberRegularKeyPayload(memberId: string, record: RegularKeyPayloadRecord) {
+  await setTrading(memberRegularKeyPayloadKey(memberId), record);
+}
+
+export async function createMemberRegularKeyPayload(
+  member: Member,
+  action: 'set' | 'revoke',
+  opts?: { returnUrl?: { app: string; web: string } | null },
+) {
   const desk = await loadDesk();
   const creds = xamanCreds(desk);
-  if (!creds.ready) {
-    return { ok: false as const, status: 503, error: 'Xaman signing is not connected yet.', code: 'XAMAN_NOT_CONFIGURED' };
-  }
 
   if (action === 'set') {
-    const signer = await loadMemberPublicKey(member.id);
+    let signer = await loadMemberPublicKey(member.id);
+    if (!signer.address) {
+      const provisioned = await provisionMemberSigner(member);
+      if (!provisioned.ok) {
+        return { ok: false as const, status: provisioned.status, error: provisioned.error, code: 'SIGNER_PROVISION_FAILED' };
+      }
+      signer = { address: provisioned.address, publicKey: provisioned.publicKey };
+    }
     if (!signer.address) {
       return { ok: false as const, status: 409, error: 'Provision a RegularKey signer first.', code: 'SIGNER_NOT_PROVISIONED' };
+    }
+    if (!creds.ready) {
+      return { ok: false as const, status: 503, error: 'Xaman signing is not connected yet.', code: 'XAMAN_NOT_CONFIGURED', regularKey: signer.address };
     }
     const created = await createXamanPayload({
       key: creds.key,
@@ -93,9 +117,28 @@ export async function createMemberRegularKeyPayload(member: Member, action: 'set
       submit: true,
       expireMinutes: 15,
       instruction: 'Authorize this DCP RegularKey on your wallet. You can revoke it later in Xaman.',
+      ...(opts?.returnUrl ? { returnUrl: opts.returnUrl } : {}),
     });
     if (!created.ok) return { ok: false as const, status: 502, error: created.error };
-    return { ok: true as const, action, url: created.payload.url, qr: created.payload.qr || null, uuid: created.payload.uuid, regularKey: signer.address };
+    await rememberMemberRegularKeyPayload(member.id, {
+      uuid: created.payload.uuid,
+      action: 'set',
+      regularKey: signer.address,
+      createdAt: new Date().toISOString(),
+    });
+    return {
+      ok: true as const,
+      action,
+      url: created.payload.url,
+      qr: created.payload.qr || null,
+      uuid: created.payload.uuid,
+      regularKey: signer.address,
+      provisioned: true,
+    };
+  }
+
+  if (!creds.ready) {
+    return { ok: false as const, status: 503, error: 'Xaman signing is not connected yet.', code: 'XAMAN_NOT_CONFIGURED' };
   }
 
   const created = await createXamanPayload({
@@ -108,6 +151,7 @@ export async function createMemberRegularKeyPayload(member: Member, action: 'set
     submit: true,
     expireMinutes: 15,
     instruction: 'Remove the DCP RegularKey from your wallet.',
+    ...(opts?.returnUrl ? { returnUrl: opts.returnUrl } : {}),
   });
   if (!created.ok) return { ok: false as const, status: 502, error: created.error };
 
@@ -118,8 +162,80 @@ export async function createMemberRegularKeyPayload(member: Member, action: 'set
     mode: 'shadow',
     regularKeyVerifiedAt: null,
   });
+  await rememberMemberRegularKeyPayload(member.id, {
+    uuid: created.payload.uuid,
+    action: 'revoke',
+    regularKey: null,
+    createdAt: new Date().toISOString(),
+  });
 
   return { ok: true as const, action, url: created.payload.url, qr: created.payload.qr || null, uuid: created.payload.uuid, regularKey: null };
+}
+
+export async function pollMemberRegularKeyPayload(member: Member, uuid: string) {
+  const stored = await getTrading(memberRegularKeyPayloadKey(member.id), null) as RegularKeyPayloadRecord | null;
+  if (!stored || stored.uuid !== uuid) {
+    return { ok: false as const, status: 404, error: 'That RegularKey request is unknown or expired.', code: 'PAYLOAD_UNKNOWN' };
+  }
+
+  const desk = await loadDesk();
+  const creds = xamanCreds(desk);
+  if (!creds.ready) {
+    return { ok: false as const, status: 503, error: 'Xaman signing is not connected yet.', code: 'XAMAN_NOT_CONFIGURED' };
+  }
+
+  const payload = await getXamanPayload({ key: creds.key, secret: creds.secret, uuid });
+  if (!payload.ok) return { ok: false as const, status: 502, error: payload.error, code: 'XAMAN_POLL_FAILED' };
+  if (payload.status.expired) {
+    return { ok: false as const, status: 410, error: 'That RegularKey request expired. Refresh the QR.', code: 'PAYLOAD_EXPIRED', expired: true };
+  }
+  if (!payload.status.resolved) {
+    return { ok: true as const, pending: true, signed: false, expired: false, action: stored.action, regularKey: stored.regularKey };
+  }
+  if (!payload.status.signed) {
+    return { ok: false as const, status: 409, error: 'The RegularKey request was declined in Xaman.', code: 'PAYLOAD_DECLINED', pending: false, signed: false };
+  }
+  if (payload.status.account && payload.status.account !== member.wallet) {
+    return { ok: false as const, status: 403, error: 'That Xaman account does not match this desk.', code: 'ACCOUNT_MISMATCH', pending: false, signed: true };
+  }
+
+  if (stored.action === 'revoke') {
+    return {
+      ok: true as const,
+      pending: false,
+      signed: true,
+      expired: false,
+      action: 'revoke' as const,
+      regularKey: null,
+    };
+  }
+
+  const verified = await verifyMemberRegularKey(member);
+  if (!verified.ok) {
+    return {
+      ok: true as const,
+      pending: true,
+      signed: true,
+      expired: false,
+      verifying: true,
+      action: 'set' as const,
+      regularKey: stored.regularKey,
+      verifyError: verified.error,
+      verifyCode: verified.code,
+    };
+  }
+
+  return {
+    ok: true as const,
+    pending: false,
+    signed: true,
+    expired: false,
+    verified: true,
+    action: 'set' as const,
+    regularKey: verified.regularKey,
+    verifiedAt: verified.verifiedAt,
+    config: verified.config,
+  };
 }
 
 export async function verifyMemberRegularKey(member: Member) {

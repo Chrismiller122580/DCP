@@ -70,6 +70,11 @@ export function memberEnvelopeKey(memberId: string): string {
   return `key_envelope:${memberId}`;
 }
 
+export function memberRegularKeyPayloadKey(memberId: string): string {
+  if (!safeMemberId(memberId)) throw new Error('invalid member id');
+  return `member:${memberId}:regular-key-payload`;
+}
+
 export function defaultMemberAutoConfig(now = new Date().toISOString()): MemberAutoConfig {
   return {
     enabled: false,

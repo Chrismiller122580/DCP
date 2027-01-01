@@ -58,3 +58,17 @@ export function xamanSigninReturnUrl(origin: string): { app: string; web: string
     return null;
   }
 }
+
+export function xamanAutoReturnUrl(origin: string): { app: string; web: string } | null {
+  try {
+    const parsed = new URL(origin);
+    if (parsed.username || parsed.password) return null;
+    const safeOrigin = originFromParts(parsed.protocol.replace(':', ''), parsed.host);
+    if (!safeOrigin) return null;
+    // Xaman replaces the literal `{id}` token with the payload UUID. Do not encode the braces.
+    const url = `${safeOrigin}/auto?regularkey={id}`;
+    return { app: url, web: url };
+  } catch {
+    return null;
+  }
+}
