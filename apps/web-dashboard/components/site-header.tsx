@@ -3,13 +3,14 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { getStoredApiKey } from '@/lib/auth';
+import { HEADER_NAV, MERCHANT_LINKS } from '@/lib/traderCopy';
 import { useEffect, useState } from 'react';
 
 export function SiteHeader() {
-  const [loggedIn, setLoggedIn] = useState(false);
+  const [merchantLoggedIn, setMerchantLoggedIn] = useState(false);
 
   useEffect(() => {
-    setLoggedIn(!!getStoredApiKey());
+    setMerchantLoggedIn(!!getStoredApiKey());
   }, []);
 
   return (
@@ -35,29 +36,23 @@ export function SiteHeader() {
         </Link>
 
         <nav className="flex items-center gap-3 text-sm">
-          <Link href="/trade" className="text-zinc-300 hover:text-dcp-teal transition-colors font-medium">
-            Trade
+          <Link href={HEADER_NAV.desk.href} className="text-zinc-300 hover:text-dcp-teal transition-colors font-medium">
+            {HEADER_NAV.desk.label}
           </Link>
-          <a href="#features" className="hidden md:inline text-zinc-400 hover:text-dcp-teal transition-colors">
-            Features
-          </a>
-          <a href="#chains" className="hidden md:inline text-zinc-400 hover:text-dcp-teal transition-colors">
-            Chains
-          </a>
-          {loggedIn ? (
-            <Link href="/dashboard" className="btn btn-primary text-sm py-2 px-4">
-              Dashboard
+          <Link href={HEADER_NAV.join.href} className="hidden sm:inline text-zinc-300 hover:text-dcp-teal transition-colors font-medium">
+            {HEADER_NAV.join.label}
+          </Link>
+          {merchantLoggedIn ? (
+            <Link href={MERCHANT_LINKS.dashboard.href} className="text-zinc-400 hover:text-dcp-teal transition-colors">
+              {MERCHANT_LINKS.dashboard.label}
             </Link>
-          ) : (
-            <>
-              <Link href="/login" className="text-dcp-teal hover:text-dcp-cyan transition-colors font-medium">
-                Sign in
-              </Link>
-              <Link href="/trade" className="btn btn-primary text-sm py-2 px-4">
-                Get started
-              </Link>
-            </>
-          )}
+          ) : null}
+          <Link href={HEADER_NAV.signIn.href} className="text-dcp-teal hover:text-dcp-cyan transition-colors font-medium">
+            {HEADER_NAV.signIn.label}
+          </Link>
+          <Link href={HEADER_NAV.getStarted.href} className="btn btn-primary text-sm py-2 px-4">
+            {HEADER_NAV.getStarted.label}
+          </Link>
         </nav>
       </div>
     </header>

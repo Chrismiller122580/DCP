@@ -9,6 +9,7 @@ import { browserSessionStorage } from '@/lib/browserMemberStorage';
 import { referralFromJoinLocation } from '@/lib/joinInvite';
 import { nextJoinHandoff } from '@/lib/joinSigninHandoff';
 import { fetchMemberSession } from '@/lib/memberClientSession';
+import { JOIN_COPY, TRADER_CTAS } from '@/lib/traderCopy';
 import { finishXamanSigninToAuto, pollXamanSigninOnce, startXamanSignin } from '@/lib/xamanSigninClient';
 import { XAMAN_SIGNIN_POLL_INTERVAL_MS } from '@/lib/xamanSigninPoll';
 import {
@@ -147,10 +148,10 @@ export function JoinDesk({ codeParam }: { codeParam?: string }) {
     <div className="min-h-screen text-white flex flex-col">
       <SiteHeader />
       <main className="flex-1 max-w-3xl mx-auto px-4 py-10 w-full">
-        <span className="dcp-badge">Invite</span>
-        <h1 className="text-3xl md:text-5xl font-semibold mt-4 leading-tight">Open your trading desk</h1>
+        <span className="dcp-badge">{JOIN_COPY.badge}</span>
+        <h1 className="text-3xl md:text-5xl font-semibold mt-4 leading-tight">{JOIN_COPY.title}</h1>
         <p className="text-zinc-300 mt-4 text-lg">
-          Create the desk, then approve Xaman SignIn so this browser gets a verified session and opens auto trade.
+          {JOIN_COPY.lede}
         </p>
 
         <form onSubmit={openDesk} className="card p-5 mt-8 space-y-3">
@@ -167,9 +168,9 @@ export function JoinDesk({ codeParam }: { codeParam?: string }) {
           </p>
           <p className="text-sm text-zinc-400">
             Already signed in?{' '}
-            <Link href="/auto" className="text-dcp-teal hover:underline">Open auto trade</Link>
+            <Link href={TRADER_CTAS.openDesk.href} className="text-dcp-teal hover:underline">{TRADER_CTAS.openDesk.label}</Link>
             {' · '}
-            <Link href="/login" className="text-dcp-teal hover:underline">Sign in with Xaman</Link>
+            <Link href={TRADER_CTAS.connectXaman.href} className="text-dcp-teal hover:underline">{TRADER_CTAS.connectXaman.label}</Link>
           </p>
         </form>
       </main>

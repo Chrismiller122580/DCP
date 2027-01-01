@@ -1,6 +1,6 @@
 {
-  "name": "Direct Connect Pay — Merchant Dashboard",
-  "short_name": "DCP Dashboard",
+  "name": "Direct Connect Pay — XRPL auto trade",
+  "short_name": "DCP Trade",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0077B6",

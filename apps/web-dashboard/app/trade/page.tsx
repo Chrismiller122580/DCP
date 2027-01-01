@@ -1,12 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
 import { XamanSigninWait } from '@/components/xaman-signin-wait';
 import { browserLocalStorage, browserSessionStorage } from '@/lib/browserMemberStorage';
-import { nextJoinHandoff } from '@/lib/joinSigninHandoff';
+import { joinPathForCode } from '@/lib/joinInvite';
 import {
   fetchMemberSession,
   logoutMemberSession,
@@ -23,7 +23,8 @@ import {
   shouldShowTraderTutorial,
   tutorialMemberKey,
 } from '@/lib/traderTutorial';
-import { finishXamanSigninToAuto, pollXamanSigninOnce, startXamanSignin } from '@/lib/xamanSigninClient';
+import { TRADE_COPY, TRADE_STEPS, TRADER_CTAS } from '@/lib/traderCopy';
+import { finishXamanSigninToAuto, pollXamanSigninOnce } from '@/lib/xamanSigninClient';
 import { XAMAN_SIGNIN_POLL_INTERVAL_MS } from '@/lib/xamanSigninPoll';
 import {
   clearPendingXamanSignin,
@@ -38,20 +39,9 @@ type Member = LocalMember & { name: string; email: string; wallet: string; code:
 type Name = { token: string; currency: string; issuer: string };
 type Holding = Name & { balance: string };
 
-const STEPS = [
-  { title: 'Install Xaman', body: 'Download Xaman and create a new wallet. Write down the secret numbers. DCP never asks for them.' },
-  { title: 'Fund the wallet', body: 'Send XRP to the r-address shown in Xaman. Leave at least 10 XRP so the account stays open and can pay the network fee.' },
-  { title: 'Open a trust line', body: 'In Xaman, add the token you want to trade. You can only buy a token after that line is open.' },
-  { title: 'Connect it here', body: 'Paste the r-address below. Every buy is signed in Xaman by you. The service fee is a separate payment to the operator wallet.' },
-];
-
 export default function TradePage() {
   const [service, setService] = useState<Service | null>(null);
   const [member, setMember] = useState<Member | null>(null);
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [wallet, setWallet] = useState('');
-  const [referredBy, setReferredBy] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [xrp, setXrp] = useState<number | null>(null);
@@ -83,7 +73,10 @@ export default function TradePage() {
 
   useEffect(() => {
     const ref = new URLSearchParams(window.location.search).get('ref') || '';
-    if (ref) setReferredBy(ref.toUpperCase());
+    if (ref) {
+      window.location.replace(joinPathForCode(ref));
+      return;
+    }
     const localMember = readLocalMember(browserLocalStorage());
     fetchMemberSession()
       .then((sessionMember) => {
@@ -171,38 +164,6 @@ export default function TradePage() {
       .catch(() => {});
   }, [member?.wallet]);
 
-  async function join(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
-      const res = await fetch('/api/v1/public/join', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, wallet, referredBy }),
-      });
-      const data = await res.json();
-      const handoff = nextJoinHandoff({
-        ok: res.ok,
-        status: res.status,
-        code: data.code,
-        error: data.error,
-        email,
-        wallet,
-      });
-      if (handoff.action === 'error') throw new Error(handoff.message);
-      if (data.service) setService(data.service);
-      const pending = await startXamanSignin(handoff.email, handoff.wallet);
-      setSigninUuid(pending.uuid || null);
-      setXamanUrl(pending.url);
-      setQr(pending.qr);
-      if (pending.uuid) syncSigninQuery(pending.uuid);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not open the desk.');
-      setBusy(false);
-    }
-  }
-
   function share() {
     if (!member) return;
     const url = window.location.origin + '/join/' + member.code;
@@ -269,33 +230,38 @@ export default function TradePage() {
     <div className="min-h-screen text-white flex flex-col">
       <SiteHeader />
       <main className="flex-1 max-w-3xl mx-auto px-4 py-10 w-full">
-        <span className="dcp-badge">Xaman trading</span>
-        <h1 className="text-3xl md:text-5xl font-semibold mt-4 leading-tight">Trade with your own wallet</h1>
+        <span className="dcp-badge">{TRADE_COPY.badge}</span>
+        <h1 className="text-3xl md:text-5xl font-semibold mt-4 leading-tight">{TRADE_COPY.title}</h1>
         <p className="text-zinc-300 mt-4 text-lg">
-          You keep the keys. Each trade pays a {service ? service.feePct : 1}% service fee to the operator wallet
-          {service ? <span className="text-dcp-teal"> {service.feeWallet.slice(0, 6)}…{service.feeWallet.slice(-4)}</span> : null}.
+          {TRADE_COPY.lede}
+        </p>
+        <div className="mt-8 flex flex-wrap gap-3">
+          <Link href={TRADER_CTAS.connectXaman.href} className="btn btn-primary px-6 py-3">
+            {TRADER_CTAS.connectXaman.label}
+          </Link>
+          <Link href={TRADER_CTAS.openDesk.href} className="btn btn-secondary px-6 py-3">
+            {TRADER_CTAS.openDesk.label}
+          </Link>
+          <Link href={TRADER_CTAS.joinInvite.href} className="btn btn-secondary px-6 py-3">
+            {TRADER_CTAS.joinInvite.label}
+          </Link>
+        </div>
+        <p className="text-sm text-zinc-500 mt-4">
+          {member ? TRADE_COPY.signedInHint : TRADE_COPY.unsignedHint}
         </p>
 
         {!member && (
-          <form onSubmit={join} className="card p-5 mt-8 space-y-3">
-            <h2 className="text-xl font-semibold">Open your desk</h2>
-            <input className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-3" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} disabled={!!signinUuid} />
-            <input className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-3" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={!!signinUuid} />
-            <input className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-3" placeholder="Xaman r-address" value={wallet} onChange={(e) => setWallet(e.target.value.trim())} disabled={!!signinUuid} />
-            <input className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-3" placeholder="Referral code, if you have one" value={referredBy} onChange={(e) => setReferredBy(e.target.value.toUpperCase())} disabled={!!signinUuid} />
+          <div className="card p-5 mt-8 space-y-3">
+            <h2 className="text-xl font-semibold">{TRADE_COPY.createDeskCta}</h2>
+            <p className="text-sm text-zinc-400">
+              New desks start on the invite page, then Xaman SignIn opens the trading desk.
+            </p>
             {error && <div className="text-red-300 text-sm">{error}</div>}
             {signinUuid ? <XamanSigninWait url={xamanUrl} qr={qr} /> : null}
-            <button className="btn btn-primary w-full py-3" disabled={busy}>{busy ? 'Waiting for Xaman…' : 'Create desk and sign in'}</button>
-            <p className="text-xs text-zinc-500">Create the desk, then approve Xaman SignIn. The same email and wallet reopen an existing desk after that proof.</p>
-            <p className="text-sm text-zinc-400">
-              Already have a desk?{' '}
-              <Link href="/login" className="text-dcp-teal hover:underline">Sign in with Xaman</Link>
-              {' · '}
-              <Link href="/join" className="text-dcp-teal hover:underline">Open an invite</Link>
-              {' · '}
-              <Link href="/auto" className="text-dcp-teal hover:underline">Open auto trade</Link>
-            </p>
-          </form>
+            <Link href={TRADER_CTAS.joinInvite.href} className="btn btn-primary w-full py-3 text-center">
+              {TRADER_CTAS.joinInvite.label}
+            </Link>
+          </div>
         )}
 
         {shouldShowTraderTutorial({ signedIn: !!member, dismissed: tutorialDismissed }) && (
@@ -305,7 +271,7 @@ export default function TradePage() {
               <button type="button" onClick={hideTutorial} className="text-sm text-dcp-teal">Hide walkthrough</button>
             </div>
             <ol className="mt-4 space-y-3">
-              {STEPS.map((step, i) => (
+              {TRADE_STEPS.map((step, i) => (
                 <li key={step.title} className="card p-4 flex gap-4">
                   <div className="text-dcp-teal font-semibold">{i + 1}</div>
                   <div>
@@ -333,7 +299,7 @@ export default function TradePage() {
                 <div className="text-sm text-zinc-400 break-all">{member.wallet}</div>
               </div>
               <div className="flex flex-col items-end gap-2">
-                <Link href="/auto" className="text-sm text-dcp-teal hover:underline">Open auto trade</Link>
+                <Link href={TRADER_CTAS.openDesk.href} className="text-sm text-dcp-teal hover:underline">{TRADER_CTAS.openDesk.label}</Link>
                 <button type="button" onClick={signOut} className="text-sm text-dcp-teal">Sign out</button>
               </div>
             </div>
@@ -363,7 +329,11 @@ export default function TradePage() {
             </div>
 
             <div className="border-t border-zinc-800 pt-4 space-y-3">
-              <h2 className="font-semibold">Place a trade</h2>
+              <h2 className="font-semibold">{TRADE_COPY.manualTitle}</h2>
+              <p className="text-sm text-zinc-400">
+                Manual buys still sign in Xaman. Auto trade stays on the{' '}
+                <Link href={TRADER_CTAS.openDesk.href} className="text-dcp-teal hover:underline">trading desk</Link>.
+              </p>
               <label className="block text-sm text-zinc-400">Spend XRP
                 <input className="mt-1 w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-3 text-white" value={spend} onChange={(e) => setSpend(e.target.value)} />
               </label>
@@ -390,7 +360,8 @@ export default function TradePage() {
         )}
 
         <p className="text-sm text-zinc-500 mt-8">
-          Merchants looking for invoices can <Link href="/onboarding" className="text-dcp-teal">create a merchant account</Link>.
+          {TRADE_COPY.merchantNote}{' '}
+          <Link href="/onboarding" className="text-dcp-teal">Merchant account</Link>
         </p>
       </main>
       <SiteFooter />
